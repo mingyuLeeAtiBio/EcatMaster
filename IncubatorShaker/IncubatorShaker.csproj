@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>IncubatorShaker</RootNamespace>
+    <AssemblyName>IncubatorShaker</AssemblyName>
+    <Product>인큐베이터 쉐이커</Product>
+    <AssemblyTitle>인큐베이터 쉐이커</AssemblyTitle>
+    <!-- soemshim.dll 이 x64 이므로 프로세스도 x64 로 고정 -->
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+
+    <!-- 저사양(LattePanda Z8350) 고려: 워크스테이션 GC, 백그라운드 GC 끔(실시간 스레드 방해 최소화), 문화권 데이터 미포함 -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <!-- 배포(publish): 런타임 동봉 + ReadyToRun(AOT 사전 컴파일)으로 Atom CPU 에서도 시작이 빠르게 -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <SelfContained>true</SelfContained>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <DebugType>none</DebugType>
+    <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\EcatMaster.Core\EcatMaster.Core.csproj" />
+  </ItemGroup>
+
+  <!-- native/soemshim/build-win.ps1 로 만든 Windows 용 SOEM 심을 출력 폴더에 복사 -->
+  <ItemGroup Condition="Exists('..\native\soemshim\build-win\soemshim.dll')">
+    <None Include="..\native\soemshim\build-win\soemshim.dll" CopyToOutputDirectory="PreserveNewest" Link="soemshim.dll" />
+  </ItemGroup>
+
+</Project>

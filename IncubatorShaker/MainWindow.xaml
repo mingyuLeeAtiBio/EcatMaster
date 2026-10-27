@@ -1,0 +1,146 @@
+<Window x:Class="IncubatorShaker.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="인큐베이터 쉐이커" Width="1024" Height="600"
+        Background="{StaticResource Bg}" Foreground="{StaticResource Fg}"
+        FontFamily="Malgun Gothic, Segoe UI"
+        Stylus.IsPressAndHoldEnabled="False" Stylus.IsFlicksEnabled="False" Stylus.IsTapFeedbackEnabled="False"
+        UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Display">
+    <!-- 7" 패널(1024x600) 기준으로 그리고 Viewbox 로 실제 해상도에 맞춘다 -->
+    <Viewbox Stretch="Uniform">
+        <Grid Width="1024" Height="600">
+            <Grid Margin="14,10,14,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="58" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="118" />
+                    <RowDefinition Height="34" />
+                </Grid.RowDefinitions>
+
+                <!-- 상단: 제목 / 연결 상태 / 종료 -->
+                <Grid Grid.Row="0">
+                    <TextBlock Text="인큐베이터 쉐이커" FontSize="28" FontWeight="Bold" VerticalAlignment="Center" Margin="6,0" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Border Background="{StaticResource Card}" CornerRadius="20" Padding="16,8" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="CommLed" Width="18" Height="18" Fill="{StaticResource FgDim}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="CommText" Text="연결 안 됨" FontSize="20" Margin="10,0,0,0" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="ExitButton" Style="{StaticResource TouchButton}" Content="✕" FontSize="24"
+                                Width="64" Height="50" Margin="0" Click="Exit_Click" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 가운데: 회전수 표시 / 키패드 -->
+                <Grid Grid.Row="1" Margin="0,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="420" />
+                    </Grid.ColumnDefinitions>
+
+                    <Grid Grid.Column="0" Margin="6,0,12,0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="120" />
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="{StaticResource Card}" CornerRadius="14" Padding="22,14" Margin="0,0,0,10">
+                            <Grid>
+                                <TextBlock Text="현재 회전수 (모터)" FontSize="22" Foreground="{StaticResource FgDim}" />
+                                <Border x:Name="StateBadge" HorizontalAlignment="Right" VerticalAlignment="Top" CornerRadius="8"
+                                        Padding="14,4" Background="#3A414C">
+                                    <TextBlock x:Name="StateText" Text="정지" FontSize="22" FontWeight="SemiBold" />
+                                </Border>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,24,0,0">
+                                    <TextBlock x:Name="ActualRpmText" Text="0" FontSize="120" FontWeight="Bold" />
+                                    <TextBlock Text="r/min" FontSize="30" Foreground="{StaticResource FgDim}" VerticalAlignment="Bottom" Margin="12,0,0,24" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Row="1" Background="{StaticResource Card}" CornerRadius="14" Padding="22,10"
+                                BorderBrush="{StaticResource CardLine}" BorderThickness="2">
+                            <Grid>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="설정 RPM" FontSize="22" Foreground="{StaticResource FgDim}" />
+                                    <TextBlock x:Name="LimitText" Text="0 ~ 500" FontSize="18" Foreground="{StaticResource FgDim}" Margin="0,4,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <TextBlock x:Name="EntryText" Text="0" FontSize="64" FontWeight="Bold" />
+                                    <TextBlock Text="r/min" FontSize="24" Foreground="{StaticResource FgDim}" VerticalAlignment="Bottom" Margin="10,0,0,12" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <UniformGrid Grid.Column="1" Rows="4" Columns="3">
+                        <Button Style="{StaticResource KeyButton}" Content="7" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="8" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="9" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="4" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="5" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="6" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="1" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="2" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="3" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="C" Foreground="{StaticResource Warn}" Click="Clear_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="0" Click="Digit_Click" />
+                        <Button Style="{StaticResource KeyButton}" Content="⌫" Click="Back_Click" />
+                    </UniformGrid>
+                </Grid>
+
+                <!-- 하단: 운전 / 정지 / 재연결 -->
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="RunButton" Grid.Column="0" Style="{StaticResource TouchButton}" Background="#1F8A52"
+                            Content="▶  운전" FontSize="40" Click="Run_Click" />
+                    <Button x:Name="StopButton" Grid.Column="1" Style="{StaticResource TouchButton}" Background="#C4373C"
+                            Content="■  정지" FontSize="40" Click="Stop_Click" />
+                    <Button x:Name="ReconnectButton" Grid.Column="2" Style="{StaticResource TouchButton}" Background="#2D5C9E"
+                            Content="⟳  재연결" FontSize="32" Click="Reconnect_Click" />
+                </Grid>
+
+                <TextBlock x:Name="MessageText" Grid.Row="3" FontSize="18" Foreground="{StaticResource FgDim}"
+                           VerticalAlignment="Center" Margin="8,0" TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <!-- 이상 알림: 연결 실패·통신 끊김·드라이브 알람·운전 거부. 확인을 눌러야 닫힌다.
+                 하단 운전/정지/재연결 줄(아래 160)은 가리지 않아 알림 중에도 바로 정지할 수 있다 -->
+            <Grid x:Name="AlertOverlay" Background="#CC000000" Visibility="Collapsed" Margin="0,0,0,160">
+                <Border Background="{StaticResource Card}" CornerRadius="16" Width="640"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        BorderBrush="{StaticResource Bad}" BorderThickness="3">
+                    <StackPanel>
+                        <Border Background="{StaticResource Bad}" CornerRadius="12,12,0,0" Padding="24,10">
+                            <TextBlock x:Name="AlertTitle" Text="⚠  알림" FontSize="30" FontWeight="Bold" />
+                        </Border>
+                        <TextBlock x:Name="AlertText" FontSize="24" TextWrapping="Wrap" Margin="28,18,28,8" />
+                        <TextBlock x:Name="AlertHint" FontSize="19" TextWrapping="Wrap" Foreground="{StaticResource FgDim}" Margin="28,0,28,16" />
+                        <Button Style="{StaticResource TouchButton}" Content="확인" Height="76" Margin="24,0,24,20" Click="AlertOk_Click" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- 종료 확인 (MessageBox 는 터치로 누르기 작아서 화면 안에 그린다) -->
+            <Grid x:Name="ExitOverlay" Background="#CC000000" Visibility="Collapsed">
+                <Border Background="{StaticResource Card}" CornerRadius="16" Padding="30" Width="520"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel>
+                        <TextBlock Text="프로그램을 종료할까요?" FontSize="30" FontWeight="Bold" HorizontalAlignment="Center" />
+                        <TextBlock Text="모터는 정지 후 서보 오프됩니다." FontSize="20" Foreground="{StaticResource FgDim}"
+                                   HorizontalAlignment="Center" Margin="0,10,0,24" />
+                        <UniformGrid Columns="2" Height="96">
+                            <Button Style="{StaticResource TouchButton}" Content="취소" Click="ExitCancel_Click" />
+                            <Button Style="{StaticResource TouchButton}" Background="#C4373C" Content="종료" Click="ExitConfirm_Click" />
+                        </UniformGrid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Viewbox>
+</Window>
