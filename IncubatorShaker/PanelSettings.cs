@@ -31,6 +31,9 @@ public sealed class PanelSettings
     /// <summary>마지막으로 연결에 성공한 NIC (\Device\NPF_{GUID}). 재연결 때 먼저 시도한다.</summary>
     public string AdapterName { get; set; } = "";
 
+    /// <summary>시작 시 드라이브 연결을 다시 시도하는 시간 [s]. 부팅 직후 드라이브가 늦게 켜지는 경우 대비. 0 = 한 번만.</summary>
+    public int StartupRetrySeconds { get; set; } = 60;
+
     /// <summary>EtherCAT 사이클 [us].</summary>
     public int CycleTimeUs { get; set; } = 2000;
 

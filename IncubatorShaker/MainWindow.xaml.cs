@@ -71,7 +71,7 @@ public partial class MainWindow : Window
         Loaded += async (_, _) =>
         {
             _timer.Start();
-            await ConnectAsync(reconnect: false);
+            await ConnectAtStartupAsync();
         };
     }
 
@@ -148,7 +148,25 @@ public partial class MainWindow : Window
 
     private async void Reconnect_Click(object sender, RoutedEventArgs e) => await ConnectAsync(reconnect: true);
 
-    private async Task ConnectAsync(bool reconnect)
+    /// <summary>
+    /// 부팅 직후 자동 실행되면 드라이브가 PC 보다 늦게 켜질 수 있으므로, 설정 시간 동안 3 초 간격으로 다시 시도한다.
+    /// 끝내 실패할 때만 알림창을 띄운다. 그 사이 사용자가 [재연결]로 연결했거나 종료 중이면 멈춘다.
+    /// </summary>
+    private async Task ConnectAtStartupAsync()
+    {
+        long deadline = Environment.TickCount64 + Math.Max(0, _settings.StartupRetrySeconds) * 1000L;
+        for (int attempt = 1; ; attempt++)
+        {
+            if (_closing || _motor.GetSnapshot().Connected) return;
+            bool last = Environment.TickCount64 + 3000 >= deadline;
+            if (await ConnectAsync(reconnect: false, alertOnError: last) || last) return;
+
+            ShowMessage($"드라이브 대기 중… 3초 후 다시 연결 ({attempt}회 실패)", warn: true);
+            await Task.Delay(3000);
+        }
+    }
+
+    private async Task<bool> ConnectAsync(bool reconnect, bool alertOnError = true)
     {
         ReconnectButton.IsEnabled = false;
         RunButton.IsEnabled = false;
@@ -161,10 +179,11 @@ public partial class MainWindow : Window
             _prevCommOk = true;
             _prevFault = false;
             _prevError = null;
-            if (error is not null)
+            if (error is not null && alertOnError)
                 ShowAlert("모터 연결 실패", error, "EtherCAT 케이블과 드라이브 전원을 확인한 뒤 [재연결]을 누르세요.");
             else if (AlertOverlay.Visibility == Visibility.Visible && reconnect)
                 AlertOverlay.Visibility = Visibility.Collapsed;   // 재연결 성공이면 이전 알림은 해소됨
+            return error is null;
         }
         finally
         {
