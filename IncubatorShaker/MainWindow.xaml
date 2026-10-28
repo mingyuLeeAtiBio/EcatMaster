@@ -110,8 +110,8 @@
             </Grid>
 
             <!-- 이상 알림: 연결 실패·통신 끊김·드라이브 알람·운전 거부. 확인을 눌러야 닫힌다.
-                 하단 운전/정지/재연결 줄(아래 160)은 가리지 않아 알림 중에도 바로 정지할 수 있다 -->
-            <Grid x:Name="AlertOverlay" Background="#CC000000" Visibility="Collapsed" Margin="0,0,0,160">
+                 상단 줄(위 68, 종료 ✕)과 하단 운전/정지/재연결 줄(아래 160)은 가리지 않아 알림 중에도 바로 정지·종료할 수 있다 -->
+            <Grid x:Name="AlertOverlay" Background="#CC000000" Visibility="Collapsed" Margin="0,68,0,160">
                 <Border Background="{StaticResource Card}" CornerRadius="16" Width="640"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         BorderBrush="{StaticResource Bad}" BorderThickness="3">

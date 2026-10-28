@@ -161,7 +161,13 @@ public sealed class MotorController
     public async Task ShutdownAsync()
     {
         Stop();
-        await _gate.WaitAsync();
+        // 연결(NIC 탐색) 중이면 끝날 때까지 최대 5 초만 기다린다. 그래도 바쁘면 정지 명령만 남기고 종료
+        // (프로세스가 끝나면 NIC 도 풀린다)
+        if (!await _gate.WaitAsync(TimeSpan.FromSeconds(5)))
+        {
+            FileLog.Write(LogLevel.Warning, "연결 작업이 끝나지 않아 해제 없이 종료");
+            return;
+        }
         try
         {
             await DisconnectCoreAsync();

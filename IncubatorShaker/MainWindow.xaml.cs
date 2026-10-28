@@ -307,7 +307,9 @@ public partial class MainWindow : Window
         finally
         {
             _closeReady = true;
-            Close();
+            // 미연결이면 ShutdownAsync 가 동기로 끝나 아직 Closing 처리 중이다. 그때 Close() 를 부르면 WPF 가 예외를 던지므로
+            // 이번 Closing 이 끝난 뒤에 다시 닫는다
+            Dispatcher.BeginInvoke(Close);
         }
     }
 
