@@ -22,8 +22,11 @@ RPM 은 출력축 회전수다. 드라이브에서 읽은 전자기어·기어�
 
 1. (최초 1회, 개발 PC) `powershell -ExecutionPolicy Bypass -File native\soemshim\build-win.ps1`
 2. 개발 PC 에서 `powershell -ExecutionPolicy Bypass -File IncubatorShaker\publish.ps1`
-   → `IncubatorShaker\publish\` (.NET 런타임 포함이라 LattePanda 에 .NET 설치 불필요)
-3. `publish` 폴더를 통째로 LattePanda 에 복사 (예: `C:\IncubatorShaker\`).
+   → `IncubatorShaker\publish\IncubatorShaker.exe` **단일 exe** (.NET 런타임·WPF·soemshim.dll 포함이라 LattePanda 에 .NET 설치 불필요)
+   + `install-autostart.ps1`, `uninstall-autostart.ps1`
+3. 이 세 파일을 LattePanda 에 복사 (예: `C:\IncubatorShaker\`).
+   네이티브 DLL 은 첫 실행 때 `%TEMP%\.net\IncubatorShaker\` 에 풀린다 (첫 실행만 몇 초 더 걸림).
+   UWF 를 켤 장비는 이 폴더도 제외하거나, 환경 변수 `DOTNET_BUNDLE_EXTRACT_BASE_DIR` 로 제외된 폴더를 지정한다.
 4. LattePanda 에 **Npcap** 설치 (<https://npcap.com>, "WinPcap API-compatible Mode" 체크, "Administrators only" 는 체크 해제).
 5. 부팅 시 자동 실행 설정 (관리자 PowerShell):
    ```

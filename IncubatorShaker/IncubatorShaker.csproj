@@ -28,7 +28,10 @@
     <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>none</DebugType>
     <SatelliteResourceLanguages>ko</SatelliteResourceLanguages>
-  </PropertyGroup>
+    <!-- 단일 exe: WPF 네이티브 DLL·soemshim.dll 까지 exe 하나에 묶는다.
+         네이티브 DLL 은 첫 실행 때 %TEMP%\.net\IncubatorShaker\ 에 풀리고 이후엔 재사용(압축은 시작이 느려져 끔) -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>  </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\src\EcatMaster.Core\EcatMaster.Core.csproj" />
