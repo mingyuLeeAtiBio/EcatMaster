@@ -22,6 +22,8 @@ public sealed class DriveMechanics
     public const int AzdBaseStepsPerRev = 10_000;
     /// <summary>VPH-HD 엔코더 분해능 기본 가정 (20 bit). 반드시 모터 사양으로 확인.</summary>
     public const int VphDefaultPulsesPerRev = 1_048_576;
+    /// <summary>MR-J5 (HK 모터 26 bit) 엔코더 분해능. 608Fh:01 을 못 읽을 때만 쓰는 가정값.</summary>
+    public const int MrJ5DefaultPulsesPerRev = 67_108_864;
 
     private uint _gearA = 1;
     private uint _gearB = 1;

@@ -68,6 +68,13 @@ public sealed class MasterOptions
     /// </summary>
     public int DcSyncOffsetNs { get; set; } = 50_000;
 
+    /// <summary>
+    /// 드라이브의 통신 오류 카운터 임계값 (CoE 10F1h:02 Sync Error Counter Limit). null 이면 드라이브 값 유지.
+    /// MR-J5: 기본 9(PN18), 누락 사이클마다 +3·정상 사이클마다 −1 → 9 면 연속 3 사이클 누락으로 AL.086.1.
+    /// 지터가 큰 Windows 시험에서는 30~300 으로 올린다. 값이 클수록 통신이 끊겼을 때 정지가 늦어진다.
+    /// </summary>
+    public int? SyncErrorCounterLimit { get; set; }
+
     /// <summary>IOmap 크기 [byte]. 12축 × 40byte 면 4096 으로 충분.</summary>
     public int IoMapSize { get; set; } = 4096;
 
@@ -122,6 +129,9 @@ public sealed class MotionDefaults
     /// <summary>set-point ack / homing 완료를 기다리는 최대 사이클 수.</summary>
     public int AckTimeoutCycles { get; set; } = 500;
 
+    /// <summary>원점복귀 시작(Bit4) 후 완료를 기다리는 최대 사이클 수. 2 ms 사이클에서 30,000 = 60 초. 넘으면 Halt 후 오류.</summary>
+    public int HomingTimeoutCycles { get; set; } = 30_000;
+
     public MotionDefaults Clone() => (MotionDefaults)MemberwiseClone();
 }
 
@@ -143,8 +153,11 @@ public sealed class AxisOptions
     /// </summary>
     public double? PulsesPerRev { get; set; }
 
-    /// <summary>프로파일 강제 지정 ("AZD" | "VPH-HD"). 비우면 벤더 ID 로 자동.</summary>
+    /// <summary>프로파일 강제 지정 ("AZD" | "VPH-HD" | "MR-J5"). 비우면 벤더 ID 로 자동.</summary>
     public string? Profile { get; set; }
+
+    /// <summary>이 축의 원점 복귀 설정. 있으면 연결할 때 드라이브와 비교해 다른 항목을 써 준다. 없으면 드라이브 값을 그대로 쓴다.</summary>
+    public HomingOptions? Homing { get; set; }
 }
 
 /// <summary>사용자 단위 설정. 전자기어·기어비는 드라이브에서 읽고, 리드만 여기서 준다.</summary>

@@ -21,6 +21,7 @@ public sealed class MainViewModel : ObservableObject
     public MainViewModel(IDialogService dialogs)
     {
         _dialogs = dialogs;
+        Homing = new HomingViewModel(AppendLog, id => _devices?.GetAxisHoming(id), SaveAxisHoming);
 
         EnableAllInterlocksCommand = new RelayCommand(EnableAllInterlocks, () => IsConnected && Interlocks.Any(r => !r.Enabled));
         AddInterlockCommand = new RelayCommand(() => EditInterlock(null), () => IsConnected);
@@ -242,6 +243,7 @@ public sealed class MainViewModel : ObservableObject
             OnPropertyChanged(nameof(VelUnitLabel));
             OnPropertyChanged(nameof(AccUnitLabel));
             LoadDriveSettingsFields();
+            Homing.OnUnitChanged();
             NotifyRpm();
         }
     }
@@ -434,6 +436,17 @@ public sealed class MainViewModel : ObservableObject
         AppendLog(LogLevel.Information, $"축 {axis.Id} 별칭 → '{name}' (devices.json 저장)");
     }
 
+    /// <summary>축별 원점 설정을 devices.json 에 저장(null 이면 삭제). 파일에 쓰지 못하면 이전 값으로 되돌리고 false.</summary>
+    private bool SaveAxisHoming(int axisId, HomingOptions? homing)
+    {
+        _devices ??= DeviceConfigFile.LoadOrCreateDefault(out _);
+        var before = _devices.GetAxisHoming(axisId);
+        _devices.SetAxisHoming(axisId, homing);
+        if (_devices.Save()) return true;
+        _devices.SetAxisHoming(axisId, before);
+        return false;
+    }
+
     /// <summary>IO 비트 별칭 변경 (비트 오른쪽 클릭 컨텍스트 메뉴). 런타임 반영 + devices.json 저장.</summary>
     private void RenameIoBit(IoModuleViewModel module, IoBitViewModel bit)
     {
@@ -505,6 +518,7 @@ public sealed class MainViewModel : ObservableObject
             SelectedAxisAlias = value?.Axis.Name ?? "";
             OnPropertyChanged(nameof(CanControlAxis));
             LoadDriveSettingsFields();
+            Homing.SetAxis(_master, value?.Axis);
             NotifyRpm();
             RefreshCommandStates();
         }
@@ -513,6 +527,9 @@ public sealed class MainViewModel : ObservableObject
     public ObservableCollection<string> Log { get; } = new();
 
     // ------------------------------------------------------------ motion inputs (현재 단위 기준)
+
+    /// <summary>원점 복귀 구역 (방식·탐색 속도·저속·가감속).</summary>
+    public HomingViewModel Homing { get; }
 
     private double _targetPosition = 1000;
     public double TargetPosition { get => _targetPosition; set => SetProperty(ref _targetPosition, value); }
@@ -931,6 +948,7 @@ public sealed class MainViewModel : ObservableObject
         int id = SelectedAxis.Axis.Id;
         var r = await Task.Run(() => _master.ReadDriveSettings(id));
         LoadDriveSettingsFields();
+        Homing.OnUnitChanged();
         DsMessage = string.Join("\n", r.Messages);
         AppendLog(r.Success ? LogLevel.Information : LogLevel.Warning, $"[Axis{id}] 드라이브 설정 읽기: {string.Join(" | ", r.Messages)}");
     }
@@ -964,6 +982,7 @@ public sealed class MainViewModel : ObservableObject
 
         var r = await Task.Run(() => _master.WriteDriveSettings(id, req));
         LoadDriveSettingsFields();
+        Homing.OnUnitChanged();
         DsMessage = r.Messages.Count == 0 ? "변경된 항목이 없습니다" : string.Join("\n", r.Messages);
         AppendLog(r.Success ? LogLevel.Information : LogLevel.Warning, $"[Axis{id}] 드라이브 설정 쓰기: {string.Join(" | ", r.Messages)}");
     }
@@ -1186,6 +1205,7 @@ public sealed class MainViewModel : ObservableObject
                 WriteOptionCodes = false,                       // 드라이브에 설정된 옵션 코드 유지
                 CpuCore = CpuCore,
                 DcSyncOffsetNs = Math.Max(0, DcSyncOffsetUs) * 1000,
+                SyncErrorCounterLimit = _settings.SyncErrorCounterLimit > 0 ? _settings.SyncErrorCounterLimit : null,
                 RealtimePriority = 80,
                 Defaults = new MotionDefaults { UseDriveValues = true },  // 속도·가감속은 드라이브 값
                 Units = new UnitOptions { Mode = SelectedUnit, DefaultLeadUm = LeadUm },
@@ -1264,6 +1284,7 @@ public sealed class MainViewModel : ObservableObject
         finally
         {
             _master = null;
+            Homing.SetAxis(null, null);
             Axes.Clear();
             Slaves.Clear();
             IoGroups.Clear();
@@ -1297,6 +1318,7 @@ public sealed class MainViewModel : ObservableObject
 
         foreach (var row in Axes) row.Update();
         SelectedAxis?.Update();
+        Homing.Refresh();
         NotifyRpm();   // 드라이브 설정 쓰기·리드 변경 뒤에도 환산값이 따라오도록
         foreach (var io in IoModules) io.Update();
         foreach (var g in IoGroups) g.Update();

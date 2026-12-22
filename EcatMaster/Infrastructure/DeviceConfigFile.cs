@@ -49,14 +49,16 @@ public sealed class DeviceConfigFile
         return def;
     }
 
-    public void Save()
+    /// <returns>파일에 기록했으면 true.</returns>
+    public bool Save()
     {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(PathOnDisk)!);
             File.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, JsonOpts));
+            return true;
         }
-        catch { /* 저장 실패는 무시 */ }
+        catch { return false; }
     }
 
     /// <summary>축 별칭(과 선택적으로 리드)을 기록한다. 항목이 없으면 만든다.</summary>
@@ -74,6 +76,20 @@ public sealed class DeviceConfigFile
         var ax = Axes.FirstOrDefault(a => a.Id == axisId);
         if (ax is null) { ax = new AxisOptions { Id = axisId }; Axes.Add(ax); Axes.Sort((a, b) => a.Id.CompareTo(b.Id)); }
         ax.PulsesPerRev = pulsesPerRev;
+    }
+
+    public HomingOptions? GetAxisHoming(int axisId) => Axes.FirstOrDefault(a => a.Id == axisId)?.Homing;
+
+    /// <summary>축의 원점 복귀 설정을 기록한다. null 이면 지운다.</summary>
+    public void SetAxisHoming(int axisId, HomingOptions? homing)
+    {
+        var ax = Axes.FirstOrDefault(a => a.Id == axisId);
+        if (ax is null)
+        {
+            if (homing is null) return;
+            ax = new AxisOptions { Id = axisId }; Axes.Add(ax); Axes.Sort((a, b) => a.Id.CompareTo(b.Id));
+        }
+        ax.Homing = homing;
     }
 
     /// <summary>IO 비트 별칭을 기록한다. 모듈 항목이 없으면 이름만으로 만든다 (Slave 는 실기 연결 후 채워짐).</summary>

@@ -51,6 +51,7 @@ public sealed class SimulatedMaster : MasterBase
             IoModuleList.Add(m);
         }
         BuildInterlocks(_log);
+        ApplySavedHoming(_log);
 
         _running = true;
         _thread = new Thread(Loop) { Name = "ecat-sim", IsBackground = true };
@@ -114,11 +115,35 @@ public sealed class SimulatedMaster : MasterBase
 
     public override void ResetStatistics() => Interlocked.Exchange(ref _maxJitterNs, 0);
 
-    public override SdoResult SdoRead(int slave, ushort index, byte subIndex, int size) =>
-        SdoResult.Fail("SDO is not available in simulated mode");
+    /// <summary>시뮬레이션에서는 원점 복귀 오브젝트(6098h/6099h/609Ah)만 흉내 낸다.</summary>
+    public override SdoResult SdoRead(int slave, ushort index, byte subIndex, int size)
+    {
+        if (slave < 1 || slave > _drives.Count) return SdoResult.Fail($"slave {slave} out of range (1..{_drives.Count})");
+        var d = _drives[slave - 1];
+        return (index, subIndex, size) switch
+        {
+            (HomingAccess.MethodIndex, 0, 1) => new SdoResult(true, unchecked((byte)(sbyte)d.HomingMethod), 1, null),
+            (HomingAccess.SpeedsIndex, 1, 4) => new SdoResult(true, d.HomingSearchSpeed, 4, null),
+            (HomingAccess.SpeedsIndex, 2, 4) => new SdoResult(true, d.HomingCreepSpeed, 4, null),
+            (HomingAccess.AccelerationIndex, 0, 4) => new SdoResult(true, d.HomingAcceleration, 4, null),
+            _ => SdoResult.Fail("SDO is not available in simulated mode"),
+        };
+    }
 
-    public override SdoResult SdoWrite(int slave, ushort index, byte subIndex, int size, uint value) =>
-        SdoResult.Fail("SDO is not available in simulated mode");
+    public override SdoResult SdoWrite(int slave, ushort index, byte subIndex, int size, uint value)
+    {
+        if (slave < 1 || slave > _drives.Count) return SdoResult.Fail($"slave {slave} out of range (1..{_drives.Count})");
+        var d = _drives[slave - 1];
+        switch (index, subIndex, size)
+        {
+            case (HomingAccess.MethodIndex, 0, 1): d.HomingMethod = unchecked((sbyte)value); break;
+            case (HomingAccess.SpeedsIndex, 1, 4): d.HomingSearchSpeed = value; break;
+            case (HomingAccess.SpeedsIndex, 2, 4): d.HomingCreepSpeed = value; break;
+            case (HomingAccess.AccelerationIndex, 0, 4): d.HomingAcceleration = value; break;
+            default: return SdoResult.Fail("SDO is not available in simulated mode");
+        }
+        return new SdoResult(true, value, size, null);
+    }
 
     public override DriveSettingsResult ReadDriveSettings(int axisId)
     {
@@ -163,6 +188,12 @@ public sealed class SimulatedMaster : MasterBase
         private bool _prevFaultReset;
         private bool _setpointAck;
         private bool _homingAttained;
+
+        // 원점 복귀 파라미터 (SDO 로 읽고 씀). 저속·가감속은 값만 보관하고 동작에는 쓰지 않는다.
+        public volatile int HomingMethod = 24;
+        public volatile uint HomingSearchSpeed = 10_000;
+        public volatile uint HomingCreepSpeed = 1_000;
+        public volatile uint HomingAcceleration = 30_000;
 
         public void Step(in AzdRxPdo rx, ref AzdTxPdo tx, double dt)
         {
@@ -239,10 +270,16 @@ public sealed class SimulatedMaster : MasterBase
                         break;
 
                     case OperationMode.Homing:
-                        if (bit4 && !_prevBit4) { _moving = true; _homingAttained = false; }
+                        if (bit4 && !_prevBit4)
+                        {
+                            bool inPlace = HomingMethod is 35 or 37 or -3;   // 현재 위치를 원점으로: 이동 없이 즉시 완료
+                            if (inPlace) _pos = 0;
+                            _moving = !inPlace;
+                            _homingAttained = inPlace;
+                        }
                         if (_moving && !halt)
                         {
-                            double v = Math.Max(1, rx.ProfileVelocity);
+                            double v = Math.Max(1, HomingSearchSpeed);
                             double step = v * dt;
                             if (Math.Abs(_pos) <= step) { _pos = 0; _vel = 0; _moving = false; _homingAttained = true; }
                             else { _pos -= Math.Sign(_pos) * step; _vel = -Math.Sign(_pos) * v; }

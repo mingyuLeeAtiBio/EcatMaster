@@ -246,6 +246,19 @@ public abstract class MasterBase : IEtherCatMaster
             axis.Mechanics.BaseStepsPerRev = DriveMechanics.AzdBaseStepsPerRev;
     }
 
+    /// <summary>축별로 저장된 원점 설정(Axes[].Homing)을 드라이브에 맞춘다. 실패한 축은 원점 복귀만 막고 연결은 계속한다.</summary>
+    protected void ApplySavedHoming(ILogger log)
+    {
+        foreach (var axis in AxisList)
+        {
+            if (Options.Axes.FirstOrDefault(a => a.Id == axis.Id)?.Homing is not { } saved) continue;
+            var r = HomingAccess.ApplySaved(this, axis, saved);
+            string text = string.Join(" | ", r.Messages);
+            if (r.Success) log.LogInformation("Axis {Id} ({Name}) 저장된 원점 설정 적용: {Msg}", axis.Id, axis.Name, text);
+            else log.LogError("Axis {Id} ({Name}) 저장된 원점 설정 적용 실패 — 원점 복귀 차단: {Msg}", axis.Id, axis.Name, text);
+        }
+    }
+
     /// <summary>다음 축 번호에 쓸 프로파일: Axes[].Profile 강제 지정 → 벤더/제품 코드 자동.</summary>
     protected IDriveProfile? ResolveProfile(int axisId, uint vendorId, uint productCode)
     {

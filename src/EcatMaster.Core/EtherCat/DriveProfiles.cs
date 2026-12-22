@@ -49,8 +49,11 @@ public interface IDriveProfile
     /// <summary>축 설정(PulsesPerRev)이 분해능 계산에 필요한가.</summary>
     bool NeedsPulsesPerRev { get; }
 
+    /// <summary>고를 수 있는 원점 복귀 방식(6098h) 목록 (표시용).</summary>
+    IReadOnlyList<HomingMethodOption> HomingMethods { get; }
+
     /// <summary>PreOp→SafeOp 훅: PDO 재매핑 등.</summary>
-    bool Configure(int slave, bool writeOptionCodes, ILogger log);
+    bool Configure(int slave, MasterOptions options, ILogger log);
 
     /// <summary>SafeOp 이후 SDO 로 기구·기본값을 읽어 축에 반영.</summary>
     bool ReadMechanics(Axis axis, List<string> messages);
@@ -61,8 +64,9 @@ public static class DriveProfileRegistry
 {
     public static readonly IDriveProfile Azd = new AzdProfile();
     public static readonly IDriveProfile Vph = new VphProfile();
+    public static readonly IDriveProfile MrJ5 = new MrJ5Profile();
 
-    public static IReadOnlyList<IDriveProfile> All { get; } = [Azd, Vph];
+    public static IReadOnlyList<IDriveProfile> All { get; } = [Azd, Vph, MrJ5];
 
     public static IDriveProfile? Find(uint vendorId, uint productCode) =>
         All.FirstOrDefault(p => p.Matches(vendorId, productCode));
@@ -182,12 +186,13 @@ public sealed class AzdProfile : IDriveProfile
     public string GearALabel => "전자기어 A (6091h:01)";
     public string GearBLabel => "전자기어 B (6091h:02)";
     public string ResolutionFormula => "분해능 = 10,000 × B / A [step/rev]";
+    public IReadOnlyList<HomingMethodOption> HomingMethods => EtherCat.HomingMethods.Standard;
     public bool SupportsGearRatioObject => true;
     public bool SupportsMaintenanceCommands => true;
     public bool NeedsPulsesPerRev => false;
 
-    public bool Configure(int slave, bool writeOptionCodes, ILogger log) =>
-        AzdDriveConfigurator.Configure(slave, writeOptionCodes, log);
+    public bool Configure(int slave, MasterOptions options, ILogger log) =>
+        AzdDriveConfigurator.Configure(slave, options.WriteOptionCodes, log);
 
     public bool ReadMechanics(Axis axis, List<string> messages)
     {
@@ -266,11 +271,12 @@ public sealed class VphProfile : IDriveProfile
     public string GearALabel => "전자기어 분자 (6091h:01, P162)";
     public string GearBLabel => "전자기어 분모 (6091h:02, P163)";
     public string ResolutionFormula => "지령단위/rev = 엔코더 분해능 × 분모 / 분자";
+    public IReadOnlyList<HomingMethodOption> HomingMethods => EtherCat.HomingMethods.Vph;
     public bool SupportsGearRatioObject => false;
     public bool SupportsMaintenanceCommands => false;
     public bool NeedsPulsesPerRev => true;
 
-    public bool Configure(int slave, bool writeOptionCodes, ILogger log)
+    public bool Configure(int slave, MasterOptions options, ILogger log)
     {
         // 1600h/1A00h 는 자유 매핑(최대 10 엔트리, 총 40 byte 이내). 할당 1C12h/1C13h 도 RW.
         bool ok = PdoMappingWriter.WriteBoth(slave, RxEntries, TxEntries, log);
@@ -301,6 +307,166 @@ public sealed class VphProfile : IDriveProfile
         {
             m.BaseStepsPerRev = DriveMechanics.VphDefaultPulsesPerRev;
             messages.Add($"엔코더 분해능(PulsesPerRev)이 설정되지 않아 {DriveMechanics.VphDefaultPulsesPerRev:N0} pulse/rev 로 가정 — 모터 사양으로 확인 필요");
+        }
+
+        ok &= AzdProfile.ReadProfileDefaults(axis, messages);
+        return ok;
+    }
+}
+
+// =====================================================================================================
+// Mitsubishi MELSERVO MR-J5-□G-N1 (1축, EtherCAT) — SH(NA)-030371ENG (통신 기능), SH(NA)-030376ENG (오브젝트 사전)
+//   · Vendor 0xA1E, Product 0x301 (MR-J5-□G-N1) / 0x304 (-RJN1·-HSN1) / 0x307 (MR-J5D1). 다축(W2 0x302, W3 0x303,
+//     D2/D3)은 슬레이브 1개에 1610h/1620h… 로 축이 여럿이라 이 프로파일 대상이 아니다.
+//   · pp/pv/hm 은 Free-run 으로 동작(DC 불필요). 1600h~1603h / 1A00h~1A03h 가변 매핑(PreOp, 최대 32 개·64 byte).
+//   · 단위는 [Pr. PT01] 로 정해진다. 이 마스터는 속도 = 지령단위/s, 가감속 = 지령단위/s² 를 전제로 하므로
+//     PT01.2 = 3 (pulse), PT01.1 = 1 (지령단위/s) 이어야 한다. 초기값(0)이면 속도 0.01 r/min, 가감속 = 정격까지 ms.
+//   · 지령단위/rev = 엔코더 분해능(608Fh:01) × 6091h:02(PA07 CDV) / 6091h:01(PA06 CMX)
+//   · 서보 파라미터 오브젝트: PA01 = 2001h … PT01 = 2481h (Sub 00h, I32). 저장은 1010h:01 = "save".
+// =====================================================================================================
+
+public sealed class MrJ5Profile : IDriveProfile
+{
+    public const uint ProductJ5G = 0x301, ProductJ5GRj = 0x304, ProductJ5D1 = 0x307;
+    /// <summary>[Pr. PT01] 서보 파라미터 오브젝트.</summary>
+    public const ushort ParamPt01 = 0x2481;
+
+    public string Name => "MR-J5";
+    public uint VendorId => 0xA1E;
+    public bool Matches(uint vendorId, uint productCode) =>
+        vendorId == VendorId && productCode is ProductJ5G or ProductJ5GRj or ProductJ5D1;
+
+    /// <summary>1600h: AZD 와 같은 7 엔트리 (23 byte). 6081h/6083h/6084h/60FFh 모두 RxPDO 매핑 가능.</summary>
+    public uint[] RxEntries => AzdPdoMap.RxEntries;
+    /// <summary>1A00h: AZD 와 같은 6 엔트리 (17 byte). 603Fh = 알람 번호 (AL.118.1 → 0118h).</summary>
+    public uint[] TxEntries => AzdPdoMap.TxEntries;
+
+    public bool RequiresDcSync => false;
+    public bool SupportsProfileVelocity => true;     // 1축 앰프만 pv 지원
+    public bool AccelerationViaPdo => true;
+    public bool SupportsChangeSetImmediately => true;
+
+    public string PositionUnit => "pulse";
+    public string VelocityUnit => "pulse/s";
+    public string AccelerationUnit => "pulse/s²";
+
+    public string GearALabel => "전자기어 분자 CMX (6091h:01, PA06)";
+    public string GearBLabel => "전자기어 분모 CDV (6091h:02, PA07)";
+    public string ResolutionFormula => "지령 pulse/rev = 엔코더 분해능(608Fh) × CDV / CMX";
+    public IReadOnlyList<HomingMethodOption> HomingMethods => EtherCat.HomingMethods.MrJ5;
+    public bool SupportsGearRatioObject => false;
+    public bool SupportsMaintenanceCommands => false;
+    public bool NeedsPulsesPerRev => false;          // 608Fh 에서 읽는다
+
+    public bool Configure(int slave, MasterOptions options, ILogger log)
+    {
+        if (!CheckUnits(slave, out string unitMsg)) log.LogError("Slave {S}: {Msg}", slave, unitMsg);
+        else log.LogInformation("Slave {S}: {Msg}", slave, unitMsg);
+        bool ok = PdoMappingWriter.WriteBoth(slave, RxEntries, TxEntries, log);
+        ok &= ConfigureFreeRun(slave, options.CycleTimeUs, log);
+        ConfigureSyncErrorLimit(slave, options.SyncErrorCounterLimit, log);
+        return ok;
+    }
+
+    /// <summary>
+    /// 10F1h:02 (PN18) 통신 오류 임계값. 누락 사이클마다 +3, 정상 사이클마다 −1, 임계 도달 시 AL.086.1 → OP 이탈 + 서보 Fault.
+    /// 기본 9 는 연속 3 사이클 누락에 해당해 Windows(Npcap) 지터로 쉽게 걸린다. RAM 값이라 전원 재투입 시 PN18 로 돌아간다.
+    /// </summary>
+    private static void ConfigureSyncErrorLimit(int slave, int? limit, ILogger log)
+    {
+        string cur = SoemNative.SdoRead(slave, 0x10F1, 2, out ushort before) ? before.ToString() : "?";
+        if (limit is not > 0)
+        {
+            log.LogInformation("Slave {S}: MR-J5 통신 오류 임계값(10F1h:02) = {Cur} (드라이브 값 유지)", slave, cur);
+            return;
+        }
+        ushort v = (ushort)Math.Min(limit.Value, 32767);
+        if (SoemNative.SdoWrite(slave, 0x10F1, 2, v))
+            log.LogInformation("Slave {S}: MR-J5 통신 오류 임계값(10F1h:02) {Cur} → {V} (연속 약 {N} 사이클 누락까지 허용)", slave, cur, v, v / 3);
+        else
+            log.LogWarning("Slave {S}: 10F1h:02 = {V} 쓰기 실패: {Err}", slave, v, SoemNative.LastError());
+    }
+
+    /// <summary>
+    /// 1C32h:01 동기 방식을 Free-run(0)으로, 1C32h:02 통신 주기를 마스터 사이클로 맞춘다 (PreOp 에서만 쓰기 가능).
+    /// 기본값은 ESI 에 따라 DC Sync0(2) 일 수 있고 주기는 0.25 ms 라, 그대로 두면 2 ms 프레임에서 SAFE_OP→OP 가
+    /// 진행되지 않고 SM 워치독(AL 001Bh)이 난다. 1C33h:01 은 1C32h:01 을 따라간다.
+    /// </summary>
+    private static bool ConfigureFreeRun(int slave, int cycleTimeUs, ILogger log)
+    {
+        uint cycleNs = (uint)cycleTimeUs * 1000u;
+        if (cycleNs is not (125_000 or 250_000 or 500_000 or 1_000_000 or 2_000_000 or 4_000_000 or 8_000_000))
+        {
+            log.LogError("Slave {S}: MR-J5 통신 주기는 0.125/0.25/0.5/1/2/4/8 ms 만 가능 — 현재 사이클 {Us} us", slave, cycleTimeUs);
+            return false;
+        }
+
+        string before = SoemNative.SdoRead(slave, 0x1C32, 1, out ushort syncType) && SoemNative.SdoRead(slave, 0x1C32, 2, out uint curNs)
+            ? $"이전 동기 방식 {syncType} (0 Free-run / 2 DC Sync0), 주기 {curNs / 1000.0:0.###} us" : "이전 값 읽기 실패";
+
+        bool ok = true;
+        if (!SoemNative.SdoWrite(slave, 0x1C32, 1, (ushort)0))
+        {
+            ok = false;
+            log.LogError("Slave {S}: 1C32h:01 = 0 (Free-run) 쓰기 실패: {Err}", slave, SoemNative.LastError());
+        }
+        if (!SoemNative.SdoWrite(slave, 0x1C32, 2, cycleNs))
+        {
+            ok = false;
+            log.LogError("Slave {S}: 1C32h:02 = {Ns} ns 쓰기 실패: {Err}", slave, cycleNs, SoemNative.LastError());
+        }
+        if (ok) log.LogInformation("Slave {S}: MR-J5 Free-run, 통신 주기 {Us} us 설정 ({Before})", slave, cycleTimeUs, before);
+        return ok;
+    }
+
+    /// <summary>PT01 이 pulse / 지령단위/s 인지 확인. 아니면 속도·가감속 해석이 틀어진다.</summary>
+    internal static bool CheckUnits(int slave, out string message)
+    {
+        if (!SoemNative.SdoRead(slave, ParamPt01, 0, out int pt01))
+        {
+            message = $"MR-J5 PT01(2481h) 읽기 실패: {SoemNative.LastError()} — 단위 설정을 확인할 수 없음";
+            return false;
+        }
+        int unitSel = (pt01 >> 4) & 0xF, posUnit = (pt01 >> 8) & 0xF;
+        if (posUnit == 3 && unitSel == 1)
+        {
+            message = $"MR-J5 PT01 = {pt01:X4}h (위치 pulse, 속도·가감속 지령단위) 확인";
+            return true;
+        }
+        int want = (pt01 & ~0xFF0) | 0x310;
+        message = $"MR-J5 PT01 = {pt01:X4}h (PT01.2 위치단위={posUnit}, PT01.1 속도/가감속 단위={unitSel}). " +
+                  $"이 마스터는 pulse·pulse/s·pulse/s² 전제라 PT01 = {want:X4}h 로 설정 후 저장(1010h:01=\"save\")·전원 재투입이 필요합니다. " +
+                  "그대로 두면 속도가 0.01 r/min, 가감속이 ms 로 해석되어 이동 속도가 크게 달라집니다.";
+        return false;
+    }
+
+    public bool ReadMechanics(Axis axis, List<string> messages)
+    {
+        int s = axis.Slave;
+        var m = axis.Mechanics;
+        bool ok = CheckUnits(s, out string unitMsg);
+        if (!ok) messages.Add(unitMsg);
+
+        if (SoemNative.SdoRead(s, 0x608F, 1, out uint inc) && inc > 0
+            && SoemNative.SdoRead(s, 0x608F, 2, out uint revs) && revs > 0)
+            m.BaseStepsPerRev = (double)inc / revs;
+        else
+        {
+            ok = false;
+            if (m.BaseStepsPerRev <= 0) m.BaseStepsPerRev = DriveMechanics.MrJ5DefaultPulsesPerRev;
+            messages.Add($"608Fh 엔코더 분해능 읽기 실패: {SoemNative.LastError()} — {m.BaseStepsPerRev:N0} pulse/rev 로 간주");
+        }
+
+        if (SoemNative.SdoRead(s, 0x6091, 1, out uint cmx) && SoemNative.SdoRead(s, 0x6091, 2, out uint cdv))
+        {
+            m.ElectronicGearA = cmx;
+            m.ElectronicGearB = cdv;
+            m.ReadFromDrive = true;
+        }
+        else
+        {
+            ok = false;
+            messages.Add($"6091h 전자기어 읽기 실패: {SoemNative.LastError()} — 1/1 로 간주");
         }
 
         ok &= AzdProfile.ReadProfileDefaults(axis, messages);

@@ -273,27 +273,59 @@ GET    /api/endurance-tests         → 모든 축
 - 서보 온·인터록 해제 상태에서만 시작된다(아니면 REST 409). 시작할 때 마스터의 WKC 오류·사이클 누락·최대 지터 통계를 초기화해 시험 구간만 평가한다(`resetBusStatistics: false` 로 끔).
 - GUI 는 시험 중 Windows 절전을 막는다(화면 꺼짐은 허용). 해제(연결 끊기)하면 진행 중 시험을 중지하고 요약까지 기록한 뒤 끊는다.
 
-## 드라이브 프로파일 (AZD / VPH-HD)
+## 드라이브 프로파일 (AZD / VPH-HD / MR-J5)
 
 벤더별 차이는 `IDriveProfile` 로 분리되어 있고, 슬레이브의 벤더 ID 로 자동 선택된다 (`Axes[].Profile` 로 강제 지정 가능).
 한 버스에 두 종류를 섞어 쓸 수 있다.
 
-| 항목 | Oriental AZD (0x2BE) | Nikki Denso VPH-HD / NCR-HD (0x816) |
-|---|---|---|
-| PDO | 1600h/1A00h 재매핑 (Rx 7, Tx 6 엔트리) | 1600h/1A00h 재매핑 (Rx 5: 6040/6060/607A/6081/60FF, Tx 6). 6083h/6084h 는 매핑 불가 → **SDO 로 전송**(이동 직전, 정지 시 반영) |
-| 동기 | 프리런 | **DC SYNC0 필수** → 마스터가 DC 기준 클록에 위상 동기 (`DcSyncOffsetNs`, `DcSync0ShiftNs`) |
-| 조그 | PV 모드 | pv 미지원 → **PP 상대 이동**(2억 step)으로 조그, 떼면 Halt |
-| PP set-point | Bit4 + Bit5(Change set immediately) | **Bit5 는 0 고정** (1 이면 603Fh = FFF3h 경고 + set-point 거부). 진행 중 이동 위에 새 set-point 를 걸 땐 Halt 로 세워 Target reached 후에 건다 (`SupportsChangeSetImmediately=false`) |
-| 분해능 | 10,000 × B / A (6091h 전자기어 A/B) | 엔코더 분해능(`Axes[].PulsesPerRev`, 예: 20 bit = 1048576) × 분모 / 분자 (6091h, P162/P163) |
-| 기어비 47F1h | 있음 | 없음 |
-| 유지보수 | 40C6h Configuration, 40C9h NV 저장 | 없음 (드라이브 도구로 저장) |
-| 단위 | step, Hz, step/s² | 지령단위(cmd), cmd/s, cmd/s² |
-| 원점복귀 방식 | 매뉴얼 참조 | 8, 12, 20, 22, 33, 34, 35 |
-| P 파라미터 SDO | 4xxxh 고유 | `3000h + 번호` (P162 = 30A2h) |
+| 항목 | Oriental AZD (0x2BE) | Nikki Denso VPH-HD / NCR-HD (0x816) | Mitsubishi MR-J5-□G-N1 (0xA1E) |
+|---|---|---|---|
+| PDO | 1600h/1A00h 재매핑 (Rx 7, Tx 6 엔트리) | 1600h/1A00h 재매핑 (Rx 5: 6040/6060/607A/6081/60FF, Tx 6). 6083h/6084h 는 매핑 불가 → **SDO 로 전송**(이동 직전, 정지 시 반영) | AZD 와 같은 1600h/1A00h 재매핑 (Rx 7, Tx 6). 1축 앰프만 (제품 0x301/0x304/0x307) |
+| 동기 | 프리런 | **DC SYNC0 필수** → 마스터가 DC 기준 클록에 위상 동기 (`DcSyncOffsetNs`, `DcSync0ShiftNs`) | 프리런 (pp/pv/hm 은 DC 불필요) |
+| 조그 | PV 모드 | pv 미지원 → **PP 상대 이동**(2억 step)으로 조그, 떼면 Halt | PV 모드 |
+| PP set-point | Bit4 + Bit5(Change set immediately) | **Bit5 는 0 고정** (1 이면 603Fh = FFF3h 경고 + set-point 거부). 진행 중 이동 위에 새 set-point 를 걸 땐 Halt 로 세워 Target reached 후에 건다 (`SupportsChangeSetImmediately=false`) | Bit4 + Bit5 |
+| 분해능 | 10,000 × B / A (6091h 전자기어 A/B) | 엔코더 분해능(`Axes[].PulsesPerRev`, 예: 20 bit = 1048576) × 분모 / 분자 (6091h, P162/P163) | 엔코더 분해능(608Fh:01, 드라이브에서 읽음) × CDV / CMX (6091h, PA06/PA07) |
+| 기어비 47F1h | 있음 | 없음 | 없음 |
+| 유지보수 | 40C6h Configuration, 40C9h NV 저장 | 없음 (드라이브 도구로 저장) | 없음 (MR Configurator2 또는 1010h 저장) |
+| 단위 | step, Hz, step/s² | 지령단위(cmd), cmd/s, cmd/s² | pulse, pulse/s, pulse/s² — **PT01 = □31□h 필요** (아래) |
+| 원점복귀 방식 | 매뉴얼 참조 | 8, 12, 20, 22, 33, 34, 35 | 매뉴얼 참조 (PT45 = 6098h) |
+| P 파라미터 SDO | 4xxxh 고유 | `3000h + 번호` (P162 = 30A2h) | PA01 = 2001h … PT01 = 2481h (Sub 00h) |
 
 VPH-HD 는 매뉴얼 K_TJ-42620 Ver.1.5 기준. **Windows 에서 시험할 때** DC 동기 드라이브는 SYNC0 이전에 프레임이 도착해야 하므로
 지터가 크면 동기 오류(603Fh = FFE3h 계열)가 날 수 있다. 그때는 `Master:DcSyncOffsetNs` 를 사이클의 1/4(2 ms → 500000) 로 키우고
 사이클을 4 ms 로 늘려 본다. 양산은 Linux RT 에서 검증한다.
+
+**MR-J5 연결 전 설정** (SH(NA)-030371ENG / 030376ENG 기준, 1축 MR-J5-□G-N1 펌웨어 C0 이상 권장)
+
+- **PT01 단위**: 이 마스터는 속도·가감속을 지령단위/s·/s² 로 보낸다. 초기값(PT01.1=0)이면 6081h 가 0.01 r/min, 6083h/6084h 가
+  "정격까지 ms" 로 해석되어 속도가 전혀 달라진다. MR Configurator2 에서 **PT01.2 = 3 (pulse), PT01.1 = 1 (지령단위/s)** 로 바꾸고 저장 후 전원 재투입.
+  연결 시 PT01(2481h)을 읽어 맞지 않으면 로그에 오류와 넣어야 할 값을 띄운다.
+- **분해능**: 지령 pulse/rev = 608Fh:01(HK 모터 26 bit = 67,108,864) × PA07 / PA06. 리드만 소프트웨어로 준다. 예) 10 mm 리드에서
+  1 pulse = 1 µm 로 쓰려면 CMX(PA06) = 4194304, CDV(PA07) = 625 (67,108,864 × 625 / 4,194,304 = 10,000 pulse/rev).
+- **603Fh** 는 알람 번호(AL.118.1 → 0118h)를 돌려준다.
+- **통신 오류 AL.086.1**: 앰프는 PDO 가 갱신되지 않은 사이클마다 카운터 +3, 정상 사이클마다 −1 하고 10F1h:02(PN18, 기본 9)에 닿으면
+  OP 를 이탈하고 Fault 가 된다 (= 연속 3 사이클 누락). Windows 는 수 ms 정지가 잦으므로 PreOp 에서 `Master:SyncErrorCounterLimit`
+  (GUI 는 settings.json `SyncErrorCounterLimit`, 기본 300 ≈ 2 ms 사이클에서 200 ms 연속 누락 허용)을 써 넣는다. RAM 값이라 전원 재투입 시 PN18 로 돌아간다. 값이 클수록 통신 단절 시 정지가 늦다.
+  매 연결 시 J5 는 1C32h:01 = 0(Free-run), 1C32h:02 = 사이클(ns)도 쓴다.
+- 벤치 시험 시 강제정지(EM2)·스트로크 리밋(LSP/LSN) 입력이 배선되지 않았으면 서보 온이 안 된다. 배선하거나 앰프 파라미터로 자동 ON 처리할 것.
+
+## 원점 복귀 설정 (GUI)
+
+축 제어 아래 **원점 복귀** 구역에서 선택 축의 값을 드라이브에서 읽고 쓴다. 축을 선택하거나 연결하면 자동으로 읽는다.
+
+| 항목 | 오브젝트 | MR-J5 파라미터 (PT01.1 = 1) |
+|---|---|---|
+| 방식 | 6098h | PT45 (초기값 37 = 현재 위치를 원점으로, **모터가 움직이지 않음**) |
+| 탐색 속도 | 6099h:01 | PV11 (초기값 500,000 pulse/s) |
+| 저속 | 6099h:02 | PV13 (초기값 100,000 pulse/s) |
+| 가감속 | 609Ah | PV15 (0 이면 시정수 PT56 사용) |
+
+- 입력 단위는 축 제어와 같다(µm/s 또는 step/s). 변경된 항목만 속도·가감속 → 방식 순서로 쓰고, 다시 읽어 확인한다. 앞 항목이 실패하면 방식은 바꾸지 않는다.
+- 동작 중에는 쓸 수 없다. 드라이브에 없는 항목은 비활성으로 표시된다.
+- 드라이브 NV 저장은 하지 않는다. 대신 **이 축 설정으로 저장**을 누르면 `devices.json` 의 `Axes[].Homing` 에 축별로 저장된다 (속도는 µm/s). API 서버는 `Master:Axes[].Homing` 을 읽는다.
+- 저장된 설정이 있는 축은 연결할 때 OP 전환 전에 드라이브와 비교해 다른 항목만 쓴다. 드라이브 종류가 다르거나 쓰기에 실패하면 그 축의 **원점 복귀만 차단**하고 사유를 표시한다.
+- 축 번호는 EtherCAT 연결 순서다. 같은 기종끼리 케이블 순서를 바꾸면 다른 축의 설정이 적용되므로 주의한다.
+- 원점 복귀는 60 초(`HomingTimeoutCycles`, 2 ms 사이클 기준) 안에 끝나야 한다. 속도를 많이 낮추면 시간 초과로 정지할 수 있다.
 
 ## 단위와 드라이브 설정
 

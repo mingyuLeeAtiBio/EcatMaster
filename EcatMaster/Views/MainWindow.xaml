@@ -452,7 +452,6 @@
                         <WrapPanel Margin="0,8,0,0">
                             <Button Content="절대 이동" Style="{StaticResource PrimaryButton}" Command="{Binding MoveAbsoluteCommand}"/>
                             <Button Content="상대 이동" Command="{Binding MoveRelativeCommand}"/>
-                            <Button Content="원점 복귀" Command="{Binding HomeCommand}"/>
                         </WrapPanel>
                         <WrapPanel>
                             <!-- 누르는 동안 조그, 떼는 순간 Halt. Command 대신 코드비하인드의 마우스 이벤트로 처리 -->
@@ -481,6 +480,65 @@
                                 <TextBlock Text="{Binding SelectedAxis.LastError}" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+                </GroupBox>
+
+                <GroupBox Header="원점 복귀 (선택 축 · 드라이브 파라미터)">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="52"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="방식" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="3" Height="26" Margin="2" ItemsSource="{Binding Homing.Methods}" SelectedItem="{Binding Homing.SelectedMethod}"
+                                      DisplayMemberPath="Text" IsEnabled="{Binding Homing.HasMethod}" AutomationProperties.Name="원점 복귀 방식"
+                                      ToolTip="6098h. 센서 배선과 드라이브 매뉴얼에 맞는 방식을 고르세요"/>
+
+                            <TextBlock Grid.Row="1" Text="탐색 속도" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding Homing.SearchSpeed, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Homing.HasSearchSpeed}"
+                                     AutomationProperties.Name="원점 탐색 속도" ToolTip="6099h:01. 원점 센서(DOG·리밋)를 찾을 때까지의 속도"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding VelUnitLabel}" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Homing.SearchSpeedRpm}" Style="{StaticResource FieldLabel}" Foreground="{StaticResource MutedBrush}" ToolTip="출력축 회전수 환산 (분해능·기어비·리드 반영)"/>
+
+                            <TextBlock Grid.Row="2" Text="저속" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Homing.CreepSpeed, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Homing.HasCreepSpeed}"
+                                     AutomationProperties.Name="원점 저속" ToolTip="6099h:02. 센서를 찾은 뒤 원점(Z상)까지의 속도"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding VelUnitLabel}" Style="{StaticResource FieldLabel}"/>
+                            <TextBlock Grid.Row="2" Grid.Column="3" Text="{Binding Homing.CreepSpeedRpm}" Style="{StaticResource FieldLabel}" Foreground="{StaticResource MutedBrush}" ToolTip="출력축 회전수 환산 (분해능·기어비·리드 반영)"/>
+
+                            <TextBlock Grid.Row="3" Text="가감속" Style="{StaticResource FieldLabel}"/>
+                            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding Homing.Acceleration, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding Homing.HasAcceleration}"
+                                     AutomationProperties.Name="원점 가감속" ToolTip="609Ah. MR-J5 는 0 이면 가속 시정수 PT56 을 사용"/>
+                            <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding AccUnitLabel}" Style="{StaticResource FieldLabel}"/>
+                        </Grid>
+                        <WrapPanel Margin="0,6,0,0">
+                            <Button Content="드라이브에서 읽기" Command="{Binding Homing.ReadCommand}" MinWidth="120"/>
+                            <Button Content="드라이브에 쓰기" Command="{Binding Homing.WriteCommand}" MinWidth="110"
+                                    ToolTip="변경된 항목만 SDO 로 기록하고 다시 읽어 확인. 축이 멈춰 있을 때만 가능"/>
+                        </WrapPanel>
+                        <WrapPanel>
+                            <Button Content="이 축 설정으로 저장" Command="{Binding Homing.SaveCommand}" MinWidth="130"
+                                    ToolTip="드라이브에 있는 현재 값을 devices.json 에 저장. 다음 연결부터 이 축에 자동 적용"/>
+                            <Button Content="저장값 적용" Command="{Binding Homing.ApplySavedCommand}" MinWidth="90" ToolTip="저장된 설정과 다른 항목만 드라이브에 다시 씀"/>
+                            <Button Content="저장 삭제" Command="{Binding Homing.DeleteSavedCommand}" MinWidth="80" ToolTip="이 축의 저장된 설정을 지움. 드라이브 값은 바뀌지 않음"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Homing.SavedText}" FontSize="11" TextWrapping="Wrap" Margin="4,4,0,4"/>
+                        <WrapPanel>
+                            <Button Content="원점 복귀 시작" Style="{StaticResource PrimaryButton}" Command="{Binding HomeCommand}" MinWidth="120" ToolTip="서보 온 상태에서 시작"/>
+                            <Button Content="정지 (Halt)" Command="{Binding StopCommand}" MinWidth="110"/>
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Homing.Notice}" FontSize="11" Foreground="{StaticResource WarnBrush}" TextWrapping="Wrap" Margin="4,6,0,0"/>
+                        <TextBlock Text="{Binding Homing.Message}" FontFamily="{StaticResource MonoFont}" FontSize="11" TextWrapping="Wrap" Margin="4,4,0,0"/>
+                        <TextBlock Text="{Binding SelectedAxis.LastError}" FontSize="11" Foreground="{StaticResource ErrBrush}" TextWrapping="Wrap" Margin="4,4,0,0"/>
+                        <TextBlock FontSize="11" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="4,4,0,0"
+                                   Text="드라이브에 쓰기만 하면 전원을 다시 켤 때 이전 값으로 돌아갈 수 있습니다. '이 축 설정으로 저장'하면 연결할 때마다 자동으로 적용됩니다."/>
                     </StackPanel>
                 </GroupBox>
 

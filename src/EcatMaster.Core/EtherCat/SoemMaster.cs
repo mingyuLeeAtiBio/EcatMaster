@@ -195,6 +195,11 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
         SoemNative.shim_state_check(0, SoemNative.EC_STATE_SAFE_OP, SoemNative.EC_TIMEOUTSTATE * 4);
         _expectedWkc = SoemNative.shim_expected_wkc();
 
+        // OP 전(사이클 시작 전)에 써야 SDO 왕복이 PDO 주기를 방해하지 않고, 축도 확실히 멈춰 있다
+        _configuring = true;
+        try { ApplySavedHoming(_log); }
+        finally { _configuring = false; }
+
         GoOperational();
     }
 
@@ -438,7 +443,7 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
         if (Options.RemapPdo)
         {
             _log.LogInformation("Slave {S}: {Prof} PDO 재매핑 (1600h {Rx}개 / 1A00h {Tx}개 엔트리)", slave, profile.Name, profile.RxEntries.Length, profile.TxEntries.Length);
-            ok = profile.Configure(slave, Options.WriteOptionCodes, _log);
+            ok = profile.Configure(slave, Options, _log);
             if (!ok) _log.LogError("Slave {S}: PDO 재매핑에 오류가 있어 드라이브 기본 매핑이 남아 있을 수 있음", slave);
         }
 
@@ -542,10 +547,69 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
         }
     }
 
+    /// <summary>OP 가 아닌 슬레이브의 상태와 AL 코드 (ec_readstate 직후 값).</summary>
+    private string DescribeNotOperational()
+    {
+        var parts = new List<string>();
+        for (int s = 1; s <= _slaveCount; s++)
+        {
+            ushort st = SoemNative.shim_slave_state(s);
+            if ((st & 0x0F) == SoemNative.EC_STATE_OPERATIONAL && (st & SoemNative.EC_STATE_ERROR) == 0) continue;
+            ushort al = SoemNative.shim_slave_al_status(s);
+            parts.Add($"slave {s} state=0x{st:X2} AL=0x{al:X4} {SoemNative.AlStatusText(al)}");
+        }
+        return parts.Count == 0 ? "(상태 갱신 전)" : string.Join("; ", parts);
+    }
+
+    /// <summary>축이 Fault 로 들어가거나 빠져나올 때 603Fh 코드를 남긴다 (MR-J5 는 알람 번호, 예: 0086h = AL.086).</summary>
+    private void LogFaultTransitions(bool[] faulted)
+    {
+        for (int i = 0; i < AxisList.Count && i < faulted.Length; i++)
+        {
+            var axis = AxisList[i];
+            bool f = axis.State is Cia402State.Fault or Cia402State.FaultReactionActive;
+            if (f == faulted[i]) continue;
+            faulted[i] = f;
+            if (f) _log.LogWarning("Axis {Id} (slave {S}, {Prof}) Fault: 603Fh = {Code:X4}h", axis.Id, axis.Slave, axis.Profile.Name, axis.Tx.ErrorCode);
+            else _log.LogInformation("Axis {Id} (slave {S}) Fault 해제", axis.Id, axis.Slave);
+        }
+    }
+
+    /// <summary>원점복귀 중 상태워드 변화와 축 오류 메시지 변화를 로그로 남긴다 (10 ms 샘플링).</summary>
+    private void LogHomingAndErrors(int[] homingSw, string?[] lastErrors)
+    {
+        for (int i = 0; i < AxisList.Count && i < homingSw.Length; i++)
+        {
+            var axis = AxisList[i];
+            if (axis.IsHoming)
+            {
+                int sw = axis.Tx.StatusWord;
+                if (sw != homingSw[i])
+                {
+                    _log.LogInformation("Axis {Id} homing: SW=0x{Sw:X4} (Bit12 attained={A}, Bit10 reached={R}, Bit13 error={E}), mode={Mode}, pos={Pos}",
+                        axis.Id, sw, (sw >> 12) & 1, (sw >> 10) & 1, (sw >> 13) & 1, (OperationMode)axis.Tx.ModesOfOperationDisplay, axis.Tx.PositionActual);
+                    homingSw[i] = sw;
+                }
+            }
+            else homingSw[i] = -1;
+
+            string? err = axis.LastError;
+            if (err != lastErrors[i])
+            {
+                if (err is not null) _log.LogWarning("Axis {Id}: {Err}", axis.Id, err);
+                lastErrors[i] = err;
+            }
+        }
+    }
+
     /// <summary>10 ms 주기: 슬레이브 복구, 가감속 SDO 동기, 이벤트 로그.</summary>
     private void SupervisorLoop()
     {
         int lastNotOp = 0;
+        long lastMissed = 0;
+        var faulted = new bool[AxisList.Count];
+        var homingSw = new int[AxisList.Count];
+        var lastErrors = new string?[AxisList.Count];
         while (_running)
         {
             Thread.Sleep(10);
@@ -553,6 +617,8 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
             if (!_inOp) continue;
 
             SyncProfiles();
+            LogFaultTransitions(faulted);
+            LogHomingAndErrors(homingSw, lastErrors);
 
             int notOp = SoemNative.shim_check_and_recover(_lastWkc, _expectedWkc);
             if (notOp != lastNotOp)
@@ -560,7 +626,10 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
                 if (notOp > 0)
                 {
                     _lastError = $"{notOp} slave(s) not OPERATIONAL";
-                    _log.LogWarning("{N} slave(s) not OPERATIONAL (wkc {Wkc}/{Exp})", notOp, _lastWkc, _expectedWkc);
+                    long missed = _missedCycles;
+                    _log.LogWarning("{N} slave(s) not OPERATIONAL (wkc {Wkc}/{Exp}) — 누락 사이클 누적 {Missed} (+{Delta}), 최대 지터 {Jit:0.###} ms: {Detail}",
+                        notOp, _lastWkc, _expectedWkc, missed, missed - lastMissed, _maxJitterNs / 1e6, DescribeNotOperational());
+                    lastMissed = missed;
                 }
                 else
                 {
@@ -617,10 +686,13 @@ public sealed unsafe class SoemMaster : MasterBase, IDisposable
             : SdoResult.Fail($"SDO write {index:X4}h:{subIndex:X2} failed: {SoemNative.LastError()}");
     }
 
+    /// <summary>시작 중(사이클 스레드 전) 드라이브 설정을 쓰는 구간. 이때도 SDO 를 허용한다.</summary>
+    private volatile bool _configuring;
+
     private bool ValidSdo(int slave, int size, out string? error)
     {
         error = null;
-        if (!_running || _slaveCount == 0) error = "master not running";
+        if ((!_running && !_configuring) || _slaveCount == 0) error = "master not running";
         else if (slave < 1 || slave > _slaveCount) error = $"slave {slave} out of range (1..{_slaveCount})";
         else if (size is not (1 or 2 or 4)) error = "size must be 1, 2 or 4";
         return error is null;

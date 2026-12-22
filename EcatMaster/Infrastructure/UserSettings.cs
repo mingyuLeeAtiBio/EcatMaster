@@ -23,6 +23,12 @@ public sealed class UserSettings
     /// <summary>DC 동기 드라이브용: 마스터 프레임을 SYNC0 보다 이만큼 앞선 위상에 맞춘다 [µs]. Windows 는 지터가 커서 500 권장.</summary>
     public int DcSyncOffsetUs { get; set; } = 500;
 
+    /// <summary>
+    /// 통신 오류 알람 임계값 (MR-J5 10F1h:02, 드라이브 기본 9 = 연속 3 사이클 누락이면 AL.086.1).
+    /// Windows 는 수 ms 정지가 잦아 기본 300(약 100 사이클 = 2 ms 사이클에서 200 ms 연속 누락 허용). 0 이면 드라이브 값 유지.
+    /// </summary>
+    public int SyncErrorCounterLimit { get; set; } = 300;
+
     /// <summary>"step" | "um"</summary>
     public string Unit { get; set; } = "um";
 

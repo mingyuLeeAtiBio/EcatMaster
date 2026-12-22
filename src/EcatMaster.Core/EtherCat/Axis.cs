@@ -54,6 +54,10 @@ public sealed class Axis
     /// <summary>PV 미지원 드라이브의 조그: 이 거리만큼 상대 이동을 걸고 떼면 Halt.</summary>
     private const int JogPpDistance = 200_000_000;
 
+    /// <summary>Bit4 를 세운 뒤 진행 중 표시 없이 완료가 이만큼 유지되면 즉시 완료형 원점복귀(현재 위치 = 원점)로 본다.</summary>
+    private const int HomingInstantCycles = 50;
+    private bool _homingSeenBusy;
+
     private AxisCommand? _pending;
     private bool _enableWanted;
     private bool _quickStop;
@@ -83,6 +87,14 @@ public sealed class Axis
     public bool Online { get; set; }
     public Cia402State State { get; private set; }
     public string? LastError { get; private set; }
+
+    /// <summary>원점복귀 시퀀스 진행 중 (진단 로그용, RT 스레드 값을 그대로 읽음).</summary>
+    public bool IsHoming => _phase is Phase.HomingArm or Phase.HomingStart;
+
+    private volatile string? _homingBlockReason;
+
+    /// <summary>저장된 원점 설정을 드라이브에 적용하지 못한 사유. null 이 아니면 원점 복귀 명령을 거부한다.</summary>
+    public string? HomingBlockReason { get => _homingBlockReason; set => _homingBlockReason = value; }
 
     /// <summary>마지막 오류 지우기 (명령을 새로 보내기 전, 이전 거부 사유가 결과 판정에 섞이지 않게). API 스레드용.</summary>
     public void ClearLastError() => LastError = null;
@@ -356,10 +368,12 @@ public sealed class Axis
                     if (++_phaseTicks > Defaults.AckTimeoutCycles) Fail("profile sync timeout (6083h/6084h SDO)");
                     break;
                 }
-                if (modeDisplay == OperationMode.Homing && (sw & Cia402.SwBit12) == 0)
+                // Bit12(homing attained)는 기다리지 않는다: MR-J5 등은 이전 원점복귀 완료 후 Homing 모드에서 Bit12=1 을 유지한다.
+                if (modeDisplay == OperationMode.Homing)
                 {
                     _phase = Phase.HomingStart;
                     _phaseTicks = 0;
+                    _homingSeenBusy = false;
                 }
                 else if (++_phaseTicks > Defaults.AckTimeoutCycles)
                 {
@@ -369,12 +383,22 @@ public sealed class Axis
 
             case Phase.HomingStart:
                 cw |= Cia402.CwBit4;
+                _phaseTicks++;
+                bool attained = (sw & Cia402.SwBit12) != 0 && (sw & Cia402.SwTargetReached) != 0;
+                if (!attained) _homingSeenBusy = true;   // 진행 중 (Bit12 또는 Bit10 이 0)
                 if ((sw & Cia402.SwBit13) != 0)
                 {
-                    Fail("homing error");
+                    Fail($"homing error (SW=0x{sw:X4}, 603Fh={Tx.ErrorCode:X4}h)");
                 }
-                else if ((sw & Cia402.SwBit12) != 0 && (sw & Cia402.SwTargetReached) != 0)
+                else if (_phaseTicks > Defaults.HomingTimeoutCycles)
                 {
+                    _halt = true;   // 드라이브 원점복귀 중단 (605Dh 에 따라 감속 정지)
+                    Fail($"homing timeout (SW=0x{sw:X4}, Bit12 attained={(sw >> 12) & 1}, Bit10 reached={(sw >> 10) & 1}, 진행 중 표시 {(_homingSeenBusy ? "있었음" : "없었음")})");
+                }
+                else if (attained && (_homingSeenBusy || _phaseTicks >= HomingInstantCycles))
+                {
+                    // 이동하는 방식은 진행 중(0)을 거쳐 완료(1)로 온다. 현재 위치를 원점으로 하는 방식(37, 35)은
+                    // 한 사이클 안에 끝나 Bit12 가 1 에서 내려오지 않으므로, 일정 사이클 동안 완료가 유지되면 끝난 것으로 본다.
                     _phase = Phase.Idle;       // homing attained → bit4 내림
                 }
                 break;
@@ -477,6 +501,11 @@ public sealed class Axis
                 break;
 
             case AxisCommandKind.Home:
+                if (_homingBlockReason is { } blocked)
+                {
+                    LastError = $"원점 설정 미적용: {blocked}";
+                    break;
+                }
                 if (!RequireEnabled()) break;
                 Rx.ModesOfOperation = (sbyte)OperationMode.Homing;
                 RequestProfileSyncIfNeeded();

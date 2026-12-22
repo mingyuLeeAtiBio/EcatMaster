@@ -184,6 +184,8 @@ public static class AxisEndpoints
         {
             return Results.Problem($"axis {axis.Id} ({axis.Name}) blocked by interlock: {axis.BlockReason}", statusCode: StatusCodes.Status409Conflict);
         }
+        if (cmd.Kind == AxisCommandKind.Home && axis.HomingBlockReason is { } homingBlock)
+            return Results.Problem($"axis {axis.Id} ({axis.Name}) 원점 설정 미적용: {homingBlock}", statusCode: StatusCodes.Status409Conflict);
         axis.Submit(cmd);
         var msg = describe is null ? "queued for next EtherCAT cycle" : describe(axis, cmd);
         return Results.Accepted($"/api/axes/{axis.Id}", new CommandAccepted(axis.Id, cmd.Kind.ToString(), msg));
