@@ -108,7 +108,7 @@ public sealed class DeviceConfigFile
         else dict[bit.ToString()] = name;
     }
 
-    /// <summary>예시 구성: X/Y/Z 축, EStop/Door(NC 접점) 인터록, 에어리어 센서(X·Y만), 상태 램프.</summary>
+    /// <summary>예시 구성: X/Y/Z 축, IO 비트 별칭, 상태 램프. 인터록은 장비마다 다르므로 비워 두고 인터록 탭에서 추가한다.</summary>
     public static DeviceConfigFile CreateDefault() => new()
     {
         Axes =
@@ -121,15 +121,6 @@ public sealed class DeviceConfigFile
         {
             new IoModuleOptions { Slave = 13, Name = "DI1", InputAliases = new() { ["0"] = "EStop", ["1"] = "Door", ["2"] = "AreaSensor", ["3"] = "StartBtn" } },
             new IoModuleOptions { Slave = 14, Name = "DO1", OutputAliases = new() { ["0"] = "RunLamp", ["1"] = "AlarmLamp", ["2"] = "InterlockLamp", ["3"] = "Heartbeat", ["4"] = "Clamp1", ["5"] = "Clamp2" } },
-        },
-        Interlocks =
-        {
-            new InterlockRule { Name = "EStop", Module = "DI1", Input = "EStop", ActiveLow = true, Action = InterlockAction.QuickStop, BlockMotion = true, OutputModule = "DO1", Output = "InterlockLamp", Message = "비상정지 눌림" },
-            new InterlockRule { Name = "Door", Module = "DI1", Input = "Door", ActiveLow = true, Action = InterlockAction.Halt, BlockMotion = true, Message = "도어 열림" },
-            new InterlockRule { Name = "AreaSensor", Module = "DI1", Input = "AreaSensor", ActiveLow = false, Action = InterlockAction.Halt, Axes = [1, 2], BlockMotion = true, Message = "에어리어 센서 감지" },
-            // 축 조건 예시: X 이동 중이면 Z 정지·차단 / Z 가 안전 범위 안일 때만 X 이동 허용
-            new InterlockRule { Name = "ZvsXMoving", Source = InterlockSource.AxisMoving, SourceAxis = "X", Mode = InterlockMode.BlockWhileActive, Action = InterlockAction.Halt, Axes = [3], BlockMotion = true, Message = "X 이동 중 — Z 대기" },
-            new InterlockRule { Name = "XNeedsZSafe", Source = InterlockSource.AxisInRange, SourceAxis = "Z", Min = 1000, Max = 2000, Unit = "um", Hysteresis = 20, Mode = InterlockMode.AllowOnlyWhileActive, Action = InterlockAction.Halt, Axes = [1], BlockMotion = true, Message = "Z 안전 범위 밖 — X 금지" },
         },
         StatusOutputs =
         {
