@@ -1,0 +1,859 @@
+<UserControl
+    x:Class="Pipette.Keyto.Views.KeytoSp13ControlView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:models="clr-namespace:Pipette.Keyto.Models"
+    xmlns:vm="clr-namespace:Pipette.Keyto.ViewModels"
+    d:DataContext="{d:DesignInstance Type=vm:KeytoSp13ControlViewModel,
+                                     IsDesignTimeCreatable=False}"
+    d:DesignHeight="760"
+    d:DesignWidth="1100"
+    mc:Ignorable="d">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Sp13BoolToVisibility" />
+
+        <Style x:Key="Sp13FieldLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource ATIBioTextSecondaryBrush}" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+        </Style>
+
+        <Style x:Key="Sp13Field" TargetType="StackPanel">
+            <Setter Property="Width" Value="92" />
+            <Setter Property="Margin" Value="0,0,8,6" />
+        </Style>
+
+        <!--  헤드 그림: SP13 몸체. 오류 > 동작 중 > 대기 순으로 색이 정해지고, 고르지 않은 채널은 흐리게 보인다  -->
+        <Style x:Key="Sp13BodyStyle" TargetType="Border">
+            <Setter Property="Width" Value="7.6" />
+            <Setter Property="Height" Value="118" />
+            <Setter Property="CornerRadius" Value="1.5" />
+            <Setter Property="Background" Value="{DynamicResource ATIBioPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource ATIBioBorderStrongBrush}" />
+            <Setter Property="BorderThickness" Value="0.6" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ATIBioSuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsError}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ATIBioErrorBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!--  헤드 그림: 팁 외형(폭 9 × 길이 60). 위 8 은 노즐에 끼워지는 부분이다  -->
+        <Geometry x:Key="Sp13TipGeometry">M1,0 L8,0 L8,12 L5.3,58 Q4.5,60.5 3.7,58 L1,12 Z</Geometry>
+
+        <!--  헤드 그림: 고정 부품의 면과 외곽선  -->
+        <Style x:Key="Sp13PartStyle" TargetType="Shape">
+            <Setter Property="Fill" Value="{DynamicResource ATIBioBackgroundBrush}" />
+            <Setter Property="Stroke" Value="{DynamicResource ATIBioBorderStrongBrush}" />
+            <Setter Property="StrokeThickness" Value="0.8" />
+        </Style>
+        <Style x:Key="Sp13DimText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="Foreground" Value="{DynamicResource ATIBioTextSecondaryBrush}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!--  연결 · 정지  -->
+        <WrapPanel Grid.Row="0" Margin="0,0,0,6">
+            <ComboBox
+                Width="110"
+                Margin="0,0,6,6"
+                ItemsSource="{Binding PortNames}"
+                SelectedItem="{Binding PortName}">
+                <ComboBox.Style>
+                    <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsConnected}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ComboBox.Style>
+            </ComboBox>
+            <Button Command="{Binding RefreshPortsCommand}" Content="포트 새로 고침" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <TextBlock
+                Margin="0,0,10,6"
+                VerticalAlignment="Center"
+                FontWeight="SemiBold"
+                Text="{Binding PortText}" />
+            <Button Command="{Binding ConnectCommand}" Content="연결" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <Button Command="{Binding DisconnectCommand}" Content="연결 해제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <Button Command="{Binding StopCommand}" Content="정지" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <Button Command="{Binding ResetStopCommand}" Content="정지 해제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <Button Command="{Binding ClearStatusCommand}" Content="오류 지우기" IsEnabled="{Binding IsConnected}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <Button Command="{Binding RestartCommand}" Content="재시작" IsEnabled="{Binding CanOperate}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+            <TextBlock Margin="6,0,10,6" VerticalAlignment="Center" Text="{Binding IsConnected, StringFormat=연결 {0}}" />
+            <TextBlock Margin="0,0,10,6" VerticalAlignment="Center" Text="{Binding IsStopped, StringFormat=정지 상태 {0}}" />
+            <TextBlock Margin="0,0,10,6" VerticalAlignment="Center" Text="{Binding SystemStatusText, StringFormat=시스템 {0}}" />
+            <TextBlock Margin="0,0,10,6" VerticalAlignment="Center" Text="{Binding SpreaderStatusText, StringFormat=스프레더 {0}}" />
+            <TextBlock Margin="0,0,10,6" VerticalAlignment="Center" Text="{Binding SpacingUm, StringFormat=간격 {0} µm}" />
+        </WrapPanel>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!--  좌: 헤드 그림, 그 오른쪽 열에 채널 선택 버튼과 채널 표(화면 높이를 다 쓴다)  -->
+            <Grid Grid.Column="0" Margin="0,0,10,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!--  정면도(Keyto 도면 116.212063-00). 1 px = 1 mm, 안쪽 Canvas 의 원점이 모듈 외곽(342 × 330.5)의 왼쪽 위다.
+                      가로 = 채널 간격, 세로 = Z 위치(아래가 +), 팁 안 채움 = 피스톤 용량  -->
+                <Border
+                    Grid.Row="0"
+                    Grid.RowSpan="2"
+                    Grid.Column="0"
+                    VerticalAlignment="Top"
+                    Background="{DynamicResource ATIBioCardBrush}"
+                    BorderBrush="{DynamicResource ATIBioBorderBrushBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6">
+                    <Canvas
+                        Width="{Binding DrawingWidth}"
+                        Height="{Binding DrawingHeight}"
+                        ClipToBounds="True">
+                        <Canvas Canvas.Left="{Binding DrawingOriginX}" Canvas.Top="{Binding DrawingOriginY}">
+
+                            <!--  ── 스프레더 ADP-XD8-12-0 (고정) ──  -->
+                            <!--  위 커넥터와 제어기 함(라벨 2 장)  -->
+                            <Rectangle Canvas.Left="34" Canvas.Top="0" Width="29" Height="12" RadiusX="1.5" RadiusY="1.5" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+                            <Rectangle Canvas.Left="0" Canvas.Top="12" Width="66" Height="102" RadiusX="2" RadiusY="2" Style="{StaticResource Sp13PartStyle}" />
+                            <Rectangle Canvas.Left="9" Canvas.Top="27" Width="48" Height="15" Fill="White" Stroke="{DynamicResource ATIBioBorderBrushBrush}" StrokeThickness="0.6" />
+                            <Rectangle Canvas.Left="13" Canvas.Top="35" Width="40" Height="3" Fill="{DynamicResource ATIBioTextSecondaryBrush}" Opacity="0.6" />
+                            <Rectangle Canvas.Left="9" Canvas.Top="60" Width="48" Height="13" Fill="White" Stroke="{DynamicResource ATIBioBorderBrushBrush}" StrokeThickness="0.6" />
+                            <Rectangle Canvas.Left="13" Canvas.Top="66" Width="40" Height="3" Fill="{DynamicResource ATIBioTextSecondaryBrush}" Opacity="0.6" />
+
+                            <!--  간격 모터 2 개  -->
+                            <Rectangle Canvas.Left="118" Canvas.Top="6" Width="29" Height="9" RadiusX="1" RadiusY="1" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderStrongBrush}" />
+                            <Rectangle Canvas.Left="113" Canvas.Top="14" Width="39" Height="62" RadiusX="2" RadiusY="2" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+                            <Rectangle Canvas.Left="220" Canvas.Top="6" Width="29" Height="9" RadiusX="1" RadiusY="1" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderStrongBrush}" />
+                            <Rectangle Canvas.Left="215" Canvas.Top="14" Width="39" Height="62" RadiusX="2" RadiusY="2" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+
+                            <!--  취부 판(위 보 · 기둥 · 보강 · 아래 보). 스프레더 높이 192  -->
+                            <Rectangle Canvas.Left="84" Canvas.Top="114" Width="9" Height="54" Style="{StaticResource Sp13PartStyle}" />
+                            <Rectangle Canvas.Left="316" Canvas.Top="114" Width="9" Height="54" Style="{StaticResource Sp13PartStyle}" />
+                            <Polygon Points="93,114 132,114 93,150" Style="{StaticResource Sp13PartStyle}" />
+                            <Polygon Points="316,114 277,114 316,150" Style="{StaticResource Sp13PartStyle}" />
+                            <Rectangle Canvas.Left="66" Canvas.Top="76" Width="276" Height="38" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+                            <Rectangle Canvas.Left="76" Canvas.Top="168" Width="258" Height="24" Style="{StaticResource Sp13PartStyle}" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+                            <Ellipse Canvas.Left="72" Canvas.Top="92" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+                            <Ellipse Canvas.Left="98" Canvas.Top="92" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+                            <Ellipse Canvas.Left="304" Canvas.Top="92" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+                            <Ellipse Canvas.Left="331" Canvas.Top="92" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+                            <Ellipse Canvas.Left="82" Canvas.Top="177" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+                            <Ellipse Canvas.Left="323" Canvas.Top="177" Width="5" Height="5" Style="{StaticResource Sp13PartStyle}" />
+
+                            <!--  ── 치수: 간격(1번 ~ 마지막 채널 중심) ──  -->
+                            <StackPanel Canvas.Left="{Binding PitchDimLeft}" Canvas.Top="-20" Width="{Binding PitchDimWidth}">
+                                <TextBlock HorizontalAlignment="Center" Style="{StaticResource Sp13DimText}" Text="{Binding PitchDimText}" />
+                                <Border Height="6" BorderBrush="{DynamicResource ATIBioTextSecondaryBrush}" BorderThickness="0.8,0,0.8,0">
+                                    <Rectangle Height="0.8" Fill="{DynamicResource ATIBioTextSecondaryBrush}" />
+                                </Border>
+                            </StackPanel>
+
+                            <!--  ── 치수: Z 눈금자. Z 0 은 도면의 Zero Position(바닥에서 52.5 위) ──  -->
+                            <Line Canvas.Top="{Binding DrawingZTop}" X1="-8" X2="342" Stroke="{DynamicResource ATIBioTextSecondaryBrush}" StrokeThickness="0.6" StrokeDashArray="6 4" />
+                            <Line Canvas.Top="{Binding DrawingZBottom}" X1="-8" X2="342" Stroke="{DynamicResource ATIBioTextSecondaryBrush}" StrokeThickness="0.6" StrokeDashArray="6 4" />
+                            <Rectangle Canvas.Left="-8" Canvas.Top="{Binding DrawingZTop}" Width="0.8" Height="{Binding DrawingZLength}" Fill="{DynamicResource ATIBioTextSecondaryBrush}" />
+                            <ItemsControl ItemsSource="{Binding ZTicks}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="-45" />
+                                        <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Height="12" Margin="0,-6,0,0" Orientation="Horizontal">
+                                            <TextBlock Width="32" VerticalAlignment="Center" Style="{StaticResource Sp13DimText}" Text="{Binding Label}" TextAlignment="Right" />
+                                            <Rectangle Width="4" Height="0.8" Margin="1,0,0,0" VerticalAlignment="Center" Fill="{DynamicResource ATIBioTextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!--  ── 채널별 HSZ 축(간격에 따라 가로로만 움직인다). 위 30 은 Z 모터  ──  -->
+                            <ItemsControl ItemsSource="{Binding Channels}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="6" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:KeytoSp13ChannelViewModel}">
+                                        <Grid Width="9" Height="324.5">
+                                            <Rectangle Margin="0.4,0" RadiusX="1" RadiusY="1" Style="{StaticResource Sp13PartStyle}" StrokeThickness="0.6" />
+                                            <Rectangle Height="30" Margin="0.4,0" VerticalAlignment="Top" RadiusX="1" RadiusY="1" Fill="{DynamicResource ATIBioBorderStrongBrush}" />
+                                            <Rectangle Width="1.2" Margin="0,36,0,6" Fill="{DynamicResource ATIBioBorderBrushBrush}" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <!--  ── 채널별 SP13(Z 위치에 따라 오르내린다). 몸체 118 + 목 14 + 노즐 14, 팁은 노즐에 8 겹친다 ──  -->
+                            <ItemsControl ItemsSource="{Binding Channels}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemContainerStyle>
+                                    <Style TargetType="ContentPresenter">
+                                        <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                        <Setter Property="Canvas.Top" Value="{Binding BodyTop}" />
+                                    </Style>
+                                </ItemsControl.ItemContainerStyle>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type vm:KeytoSp13ChannelViewModel}">
+                                        <StackPanel x:Name="Root" Width="9">
+                                            <Border Style="{StaticResource Sp13BodyStyle}">
+                                                <TextBlock
+                                                    Margin="0,3,0,0"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Top"
+                                                    FontSize="8"
+                                                    FontWeight="Bold"
+                                                    Foreground="White"
+                                                    Text="{Binding Channel}" />
+                                            </Border>
+                                            <Rectangle Width="5" Height="14" Fill="{DynamicResource ATIBioBorderStrongBrush}" />
+                                            <Rectangle Width="3" Height="14" Fill="{DynamicResource ATIBioBorderStrongBrush}" />
+                                            <!--  팁: 있으면 보이고, 안쪽 채움 높이가 용량  -->
+                                            <Grid
+                                                Width="9"
+                                                Height="60"
+                                                Margin="0,-8,0,0"
+                                                Visibility="{Binding TipPresent, Converter={StaticResource Sp13BoolToVisibility}}">
+                                                <Path Data="{StaticResource Sp13TipGeometry}" Fill="{DynamicResource ATIBioCardBrush}" Opacity="0.85" />
+                                                <Border Clip="{StaticResource Sp13TipGeometry}">
+                                                    <Rectangle
+                                                        Height="{Binding LiquidHeight}"
+                                                        VerticalAlignment="Bottom"
+                                                        Fill="{DynamicResource ATIBioPrimaryBrush}"
+                                                        Opacity="0.75" />
+                                                </Border>
+                                                <Path Data="{StaticResource Sp13TipGeometry}" Stroke="{DynamicResource ATIBioBorderStrongBrush}" StrokeThickness="0.7" />
+                                            </Grid>
+                                            <!--  액면 감지 표시  -->
+                                            <Ellipse
+                                                Width="6"
+                                                Height="6"
+                                                Margin="0,2,0,0"
+                                                Fill="{DynamicResource ATIBioSuccessBrush}"
+                                                Visibility="{Binding LiquidDetected, Converter={StaticResource Sp13BoolToVisibility}}" />
+                                        </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsSelected}" Value="False">
+                                                <Setter TargetName="Root" Property="Opacity" Value="0.4" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Canvas>
+                    </Canvas>
+                </Border>
+
+                <StackPanel Grid.Row="0" Grid.Column="1" Margin="10,0,0,0" Orientation="Horizontal">
+                    <Button Command="{Binding SelectAllChannelsCommand}" Content="전체 선택" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                    <Button Command="{Binding SelectNoChannelsCommand}" Content="선택 해제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                </StackPanel>
+
+                <DataGrid
+                    Grid.Row="1"
+                    Grid.Column="1"
+                    Margin="10,0,0,0"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    CanUserDeleteRows="False"
+                    HeadersVisibility="Column"
+                    ItemsSource="{Binding Channels}"
+                    SelectionMode="Single">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="선택">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <CheckBox HorizontalAlignment="Center" IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTextColumn Binding="{Binding Channel}" Header="채널" IsReadOnly="True" />
+                        <DataGridTextColumn Binding="{Binding AdpStatusText}" Header="SP13 상태" IsReadOnly="True" />
+                        <DataGridTextColumn Binding="{Binding ZStatusText}" Header="Z 상태" IsReadOnly="True" />
+                        <DataGridCheckBoxColumn Binding="{Binding TipPresent, Mode=OneWay}" Header="팁" IsReadOnly="True" />
+                        <DataGridCheckBoxColumn Binding="{Binding LiquidDetected, Mode=OneWay}" Header="액면" IsReadOnly="True" />
+                        <DataGridTextColumn Binding="{Binding PressureText}" Header="압력" IsReadOnly="True" />
+                        <DataGridTextColumn Binding="{Binding ZUm}" Header="Z (µm)" IsReadOnly="True" />
+                        <DataGridTextColumn Binding="{Binding VolumeUl, StringFormat={}{0:0.00}}" Header="용량 (µL)" IsReadOnly="True" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+
+            <!--  우: 동작 · 레지스터 · 스크립트  -->
+            <TabControl Grid.Column="1">
+                <TabItem Header="동작">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel Margin="8" IsEnabled="{Binding CanOperate}">
+                            <GroupBox Header="초기화" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <WrapPanel>
+                                    <Button Command="{Binding InitializeAllCommand}" Content="전체 (Z→간격→피스톤)" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    <Button Command="{Binding InitializeZCommand}" Content="Z 축" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    <Button Command="{Binding InitializeSpreaderCommand}" Content="스프레더" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    <Button Command="{Binding InitializeAdpCommand}" Content="피스톤" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                </WrapPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="Z 축 (고른 채널)" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <StackPanel>
+                                    <WrapPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="목표 (µm)" />
+                                            <TextBox Text="{Binding ZTargetUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZPosition}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="속도 (µm/s)" />
+                                            <TextBox Text="{Binding ZVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="상대 이동 (µm)" />
+                                            <TextBox Text="{Binding ZStepUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZDistance}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <!--  HSZ 축은 가감속을 정할 수 없어 이동을 저속 · 요청 속도 · 저속 구간으로 나눈다  -->
+                                    <WrapPanel>
+                                        <CheckBox Margin="0,0,12,8" VerticalAlignment="Bottom" Content="저속 출발 · 도착" IsChecked="{Binding ZSoftMove}" ToolTip="목표 이동과 상대 이동을 저속 → 지정 속도 → 저속 세 구간으로 나눠 출발과 정지의 충격을 줄인다. 구간 사이에 축이 잠깐 선다." />
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="저속 구간 (µm)" />
+                                            <TextBox IsEnabled="{Binding ZSoftMove}" Text="{Binding ZSoftDistanceUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZSoftDistance}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="저속 (µm/s)" />
+                                            <TextBox IsEnabled="{Binding ZSoftMove}" Text="{Binding ZSoftVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <TextBlock Margin="0,0,0,8" VerticalAlignment="Bottom" Foreground="Gray" Text="{Binding ZRangeText}" />
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Command="{Binding MoveZCommand}" Content="목표로 이동" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding MoveZUpCommand}" Content="위로" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding MoveZDownCommand}" Content="아래로" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="채널 간격" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <WrapPanel>
+                                    <StackPanel Style="{StaticResource Sp13Field}">
+                                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="간격 (µm)" />
+                                        <TextBox Text="{Binding SpacingTargetUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding SpacingRangeText}" ToolTipService.ShowOnDisabled="True" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource Sp13Field}">
+                                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="속도 (µm/s)" />
+                                        <TextBox Text="{Binding SpacingVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.SpacingVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                    </StackPanel>
+                                    <Button VerticalAlignment="Bottom" Command="{Binding SetSpacingCommand}" Content="간격 이동" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    <TextBlock Margin="6,0,0,8" VerticalAlignment="Bottom" Foreground="Gray" Text="{Binding SpacingTravelText}" />
+                                </WrapPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="팁 (고른 채널)" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <WrapPanel>
+                                    <StackPanel Style="{StaticResource Sp13Field}">
+                                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="장착 속도 (µm/s)" />
+                                        <TextBox Text="{Binding PickupVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource Sp13Field}">
+                                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="장착 힘 (%)" />
+                                        <TextBox Text="{Binding PickupPercent, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.PickupPercent}" ToolTipService.ShowOnDisabled="True" />
+                                    </StackPanel>
+                                    <StackPanel Style="{StaticResource Sp13Field}">
+                                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="배출 피스톤 속도" />
+                                        <TextBox Text="{Binding EjectVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.EjectVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                    </StackPanel>
+                                    <Button VerticalAlignment="Bottom" Command="{Binding PickupTipCommand}" Content="팁 장착" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    <Button VerticalAlignment="Bottom" Command="{Binding EjectTipCommand}" Content="팁 배출" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                </WrapPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="흡인 · 토출 (고른 채널)" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <StackPanel>
+                                    <WrapPanel>
+                                        <StackPanel Width="130" Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="팁 종류" />
+                                            <ComboBox DisplayMemberPath="Name" ItemsSource="{Binding TipOptions}" SelectedItem="{Binding SelectedTip}" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="{Binding MaxVolumeUl, StringFormat=용량 (최대 {0} µL)}" />
+                                            <TextBox Text="{Binding VolumeUl, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding VolumeRangeText}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="흡인 속도 (µL/s)" />
+                                            <TextBox Text="{Binding AspirateVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LiquidVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="토출 속도 (µL/s)" />
+                                            <TextBox Text="{Binding DispenseVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LiquidVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="차단 속도 (µL/s)" />
+                                            <TextBox Text="{Binding CutoffVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.CutoffVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="되흡인 (0.01 µL)" />
+                                            <TextBox Text="{Binding ReAspirateRaw, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ReAspirate}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="혼합 횟수" />
+                                            <TextBox Text="{Binding MixCycles, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.Count}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <WrapPanel>
+                                        <Button Command="{Binding AspirateCommand}" Content="흡인" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding DispenseCommand}" Content="토출" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding WasteLiquidCommand}" Content="전량 토출" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding MixCommand}" Content="혼합" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    </WrapPanel>
+
+                                    <!--  EX: 팁 프로파일의 보정 · 공기량을 골라 쓰는 흡인 · 토출. 용량과 속도는 위 칸을 쓴다  -->
+                                    <WrapPanel Margin="0,2,0,0">
+                                        <CheckBox Margin="0,0,12,6" VerticalAlignment="Center" Content="보정 적용" IsChecked="{Binding ExUseCalibration}" />
+                                        <CheckBox Margin="0,0,12,6" VerticalAlignment="Center" Content="선흡인 공기" IsChecked="{Binding ExUseLeadingAir}" />
+                                        <CheckBox Margin="0,0,12,6" VerticalAlignment="Center" Content="후행 공기" IsChecked="{Binding ExUseTrailingAir}" />
+                                        <CheckBox Margin="0,0,12,6" VerticalAlignment="Center" Content="Z 이동 사용" IsChecked="{Binding ExUseZ}" />
+                                        <StackPanel Width="150" Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="작업 Z (µm)" />
+                                            <TextBox IsEnabled="{Binding ExUseZ}" Text="{Binding ExZUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZPosition}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="Z 속도 (µm/s)" />
+                                            <TextBox IsEnabled="{Binding ExUseZ}" Text="{Binding ExZVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="안정 대기 (ms)" />
+                                            <TextBox Text="{Binding ExSettleMs, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.DelayMs}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <Button VerticalAlignment="Bottom" Command="{Binding AspirateExCommand}" Content="흡인 EX" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button VerticalAlignment="Bottom" Command="{Binding DispenseExCommand}" Content="토출 EX" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    </WrapPanel>
+                                    <TextBlock Margin="0,0,0,2" Text="{Binding ExPlanText, StringFormat=EX 계획: {0}}" TextWrapping="Wrap" />
+                                    <TextBlock Margin="0,0,0,6" Text="{Binding ExResultText, StringFormat=EX 결과: {0}}" TextWrapping="Wrap" />
+                                    <WrapPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="드롭 방지 속도" />
+                                            <TextBox Text="{Binding AntiDropletVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.AntiDropletVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="보정 최대값" />
+                                            <TextBox Text="{Binding AntiDropletMaxAdjust, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.AntiDropletMaxAdjust}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <Button VerticalAlignment="Bottom" Command="{Binding AntiDropletOnCommand}" Content="드롭 방지 켜기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button VerticalAlignment="Bottom" Command="{Binding AntiDropletOffCommand}" Content="드롭 방지 끄기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    </WrapPanel>
+                                </StackPanel>
+                            </GroupBox>
+
+                            <GroupBox Header="액면 감지 (고른 채널)" Margin="0,0,0,8" Padding="8,6,8,2">
+                                <StackPanel>
+                                    <TextBlock Margin="0,0,0,6" Foreground="Gray" Text="{Binding LldProfileTitle}" />
+                                    <WrapPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="방식" />
+                                            <ComboBox ItemsSource="{Binding LldModes}" SelectedItem="{Binding LldMode}" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="PLLD 속도 (µL/s)" />
+                                            <TextBox IsEnabled="{Binding IsPressureLld}" Text="{Binding PlldVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.PlldVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="하한 Z (µm)" />
+                                            <TextBox Text="{Binding LldTargetZUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZPosition}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="감지 구간 (µm)" />
+                                            <TextBox Text="{Binding LldDepthUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LldDepth}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="접근 속도 (µm/s)" />
+                                            <TextBox Text="{Binding LldApproachVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="감지 속도 (µm/s)" />
+                                            <TextBox Text="{Binding LldDetectVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                        <StackPanel Style="{StaticResource Sp13Field}">
+                                            <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="흡인 추종 (µm)" />
+                                            <TextBox Text="{Binding LldFollowUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LldFollow}" ToolTipService.ShowOnDisabled="True" />
+                                        </StackPanel>
+                                    </WrapPanel>
+                                    <CheckBox Margin="0,0,0,6" Content="압력식 배기 방식이면 감지 전에 공기를 먼저 흡인 (구간÷속도×|PLLD 속도|+30 µL)" IsChecked="{Binding LldPreAspirateAir}" IsEnabled="{Binding IsPressureLld}" ToolTip="정전용량식에서는 쓰지 않는다." ToolTipService.ShowOnDisabled="True" />
+                                    <WrapPanel>
+                                        <Button Command="{Binding DetectLiquidLevelCommand}" Content="액면 감지" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                        <Button Command="{Binding DetectAndAspirateCommand}" Content="감지 후 흡인" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                    </WrapPanel>
+                                    <TextBlock Margin="0,0,0,6" Text="{Binding LldResultText}" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </GroupBox>
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+
+                <!--  팁 프로파일: 고른 팁 종류의 보정 포인트 · 공기량 · 피스톤 한도. 연결 없이도 고친다  -->
+                <TabItem Header="팁 프로파일">
+                    <Grid Margin="8">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <WrapPanel Grid.Row="0">
+                            <StackPanel Width="130" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="팁 종류" />
+                                <ComboBox DisplayMemberPath="Name" ItemsSource="{Binding TipOptions}" SelectedItem="{Binding SelectedTip}" />
+                            </StackPanel>
+                            <StackPanel Width="130" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="피스톤 한도 (µL)" />
+                                <TextBox Text="{Binding ProfileMaxPistonUl, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.MaxPiston}" ToolTipService.ShowOnDisabled="True" />
+                            </StackPanel>
+                            <StackPanel Width="130" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="선흡인 공기 (µL)" />
+                                <TextBox Text="{Binding ProfileLeadingAirUl, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.AirVolume}" ToolTipService.ShowOnDisabled="True" />
+                            </StackPanel>
+                            <StackPanel Width="130" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="후행 공기 (µL)" />
+                                <TextBox Text="{Binding ProfileTrailingAirUl, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.AirVolume}" ToolTipService.ShowOnDisabled="True" />
+                            </StackPanel>
+                        </WrapPanel>
+
+                        <TextBlock Grid.Row="1" Margin="0,0,0,6" TextWrapping="Wrap"
+                                   Text="보정 포인트: 명령한 용량과 그때 저울로 잰 실제 평균 용량을 적습니다. 포인트 사이는 직선으로 잇고, 포인트가 없으면 보정하지 않습니다. 피스톤 한도는 공기 + 보정된 액체량의 합이 넘지 못하는 값이고 기기 한 행정은 1100 µL 입니다." />
+
+                        <DataGrid
+                            Grid.Row="2"
+                            AutoGenerateColumns="False"
+                            CanUserAddRows="False"
+                            CanUserDeleteRows="False"
+                            HeadersVisibility="Column"
+                            ItemsSource="{Binding CalibrationPoints}"
+                            SelectedItem="{Binding SelectedCalibrationPoint}"
+                            SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Width="160" Binding="{Binding NominalUl, UpdateSourceTrigger=LostFocus}" Header="명령 용량 (µL)" />
+                                <DataGridTextColumn Width="160" Binding="{Binding ActualUl, UpdateSourceTrigger=LostFocus}" Header="실제 용량 (µL)" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <WrapPanel Grid.Row="3" Margin="0,6,0,0">
+                            <Button Command="{Binding AddCalibrationPointCommand}" Content="+ 포인트 추가" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding RemoveCalibrationPointCommand}" Content="포인트 삭제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding SaveProfileCommand}" Content="프로파일 저장" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding LoadProfileCommand}" Content="되돌리기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <TextBlock Margin="4,0,0,6" VerticalAlignment="Center" Text="{Binding ProfileTitle}" />
+                        </WrapPanel>
+                        <GroupBox Grid.Row="4" Header="액면 감지" Margin="0,6,0,0" Padding="8,6,8,2">
+                            <StackPanel>
+                            <TextBlock Margin="0,0,0,6" Foreground="Gray" Text="{Binding LldProfileTitle}" />
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="방식" />
+                                    <ComboBox ItemsSource="{Binding LldModes}" SelectedItem="{Binding LldMode}" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="PLLD 속도 (µL/s)" />
+                                    <TextBox IsEnabled="{Binding IsPressureLld}" Text="{Binding PlldVelocity, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.PlldVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="하한 Z (µm)" />
+                                    <TextBox Text="{Binding LldTargetZUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZPosition}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="감지 구간 (µm)" />
+                                    <TextBox Text="{Binding LldDepthUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LldDepth}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="접근 속도 (µm/s)" />
+                                    <TextBox Text="{Binding LldApproachVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="감지 속도 (µm/s)" />
+                                    <TextBox Text="{Binding LldDetectVelocityUmS, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.ZVelocity}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="흡인 추종 (µm)" />
+                                    <TextBox Text="{Binding LldFollowUm, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.LldFollow}" ToolTipService.ShowOnDisabled="True" />
+                                </StackPanel>
+                            </WrapPanel>
+                            <CheckBox Margin="0,0,0,6" Content="압력식 배기 방식이면 감지 전에 공기를 먼저 흡인 (구간÷속도×|PLLD 속도|+30 µL)" IsChecked="{Binding LldPreAspirateAir}" IsEnabled="{Binding IsPressureLld}" ToolTip="정전용량식에서는 쓰지 않는다." ToolTipService.ShowOnDisabled="True" />
+                            </StackPanel>
+                        </GroupBox>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="레지스터">
+                    <Grid Margin="8" IsEnabled="{Binding CanOperate}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <WrapPanel Grid.Row="0">
+                            <StackPanel Width="140" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="대상 (노드는 고른 채널)" />
+                                <ComboBox ItemsSource="{Binding RegisterTargets}" SelectedItem="{Binding SelectedRegisterTarget}" />
+                            </StackPanel>
+                            <Button VerticalAlignment="Bottom" Command="{Binding ReadSelectedRegisterCommand}" Content="선택 읽기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button VerticalAlignment="Bottom" Command="{Binding ReadAllRegistersCommand}" Content="전체 읽기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button VerticalAlignment="Bottom" Command="{Binding WriteSelectedRegisterCommand}" Content="선택 쓰기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button VerticalAlignment="Bottom" Command="{Binding SaveSystemRegistersCommand}" Content="시스템 저장" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                        </WrapPanel>
+
+                        <!--  백업: 파일 저장 · 불러오기는 기기를 바꾸지 않는다. 기기에 쓰는 것은 [기기 적용] 뿐이다  -->
+                        <WrapPanel Grid.Row="1">
+                            <Button Command="{Binding BackupRegistersCommand}" Content="전체 백업 (파일로)" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding LoadBackupCommand}" Content="백업 불러오기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding CompareBackupCommand}" Content="기기와 비교" IsEnabled="{Binding HasBackup}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding ApplyBackupCommand}" Content="기기 적용" IsEnabled="{Binding HasBackup}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <TextBlock Margin="4,0,0,6" VerticalAlignment="Center" Text="{Binding BackupFileText}" />
+                        </WrapPanel>
+
+                        <DataGrid
+                            Grid.Row="2"
+                            AutoGenerateColumns="False"
+                            CanUserAddRows="False"
+                            CanUserDeleteRows="False"
+                            HeadersVisibility="Column"
+                            ItemsSource="{Binding RegisterRows}"
+                            SelectedItem="{Binding SelectedRegisterRow}"
+                            SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Binding="{Binding AddressText}" Header="주소" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding Name}" Header="이름" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding AccessText}" Header="R/W" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding RangeText}" Header="범위" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding Unit}" Header="단위" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding ValueText}" Header="읽은 값" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding BackupText}" Header="백업 값" IsReadOnly="True" />
+                                <DataGridTextColumn Binding="{Binding DiffText}" Header="비교" IsReadOnly="True" />
+                                <DataGridTemplateColumn Header="쓸 값" MinWidth="90">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBox IsEnabled="{Binding CanWrite}" Text="{Binding WriteText, UpdateSourceTrigger=PropertyChanged}" />
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Binding="{Binding Description}" Header="설명" IsReadOnly="True" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <!--  목록에 없는 오브젝트(표 형식 레지스터 · 제어 인덱스)는 인덱스 · 서브 인덱스를 직접 적는다  -->
+                        <GroupBox Grid.Row="3" Margin="0,8,0,0" Padding="8,6,8,2" Header="직접 지정 (인덱스는 16진수 · 시스템 대상은 서브 인덱스가 레지스터 주소)">
+                            <WrapPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="인덱스 (hex)" />
+                                    <TextBox Text="{Binding CustomIndexHex, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="서브 인덱스" />
+                                    <TextBox Text="{Binding CustomSubIndex, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="쓸 값" />
+                                    <TextBox Text="{Binding CustomValueText, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <Button VerticalAlignment="Bottom" Command="{Binding ReadCustomRegisterCommand}" Content="읽기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                <Button VerticalAlignment="Bottom" Command="{Binding WriteCustomRegisterCommand}" Content="쓰기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                                <TextBlock Margin="6,0,0,8" VerticalAlignment="Bottom" Text="{Binding CustomResultText}" TextWrapping="Wrap" />
+                            </WrapPanel>
+                        </GroupBox>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="시퀀스">
+                    <Grid Margin="8" DataContext="{Binding Sequence}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!--  파일  -->
+                        <WrapPanel Grid.Row="0" IsEnabled="{Binding CanEdit}">
+                            <Button Command="{Binding NewSequenceCommand}" Content="새로" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding OpenSequenceCommand}" Content="열기" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding SaveSequenceCommand}" Content="저장" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding SaveSequenceAsCommand}" Content="다른 이름으로" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <StackPanel Width="160" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="이름" />
+                                <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                            <StackPanel Width="60" Style="{StaticResource Sp13Field}">
+                                <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="반복" />
+                                <TextBox Text="{Binding Repeat, UpdateSourceTrigger=PropertyChanged}" ToolTip="{x:Static models:KeytoSp13ParameterRanges.Count}" ToolTipService.ShowOnDisabled="True" />
+                            </StackPanel>
+                            <TextBlock Margin="0,0,0,8" VerticalAlignment="Bottom" Text="{Binding FileText, StringFormat=파일: {0}}" />
+                        </WrapPanel>
+
+                        <!--  실행. 정지는 실행 중에도 눌린다  -->
+                        <WrapPanel Grid.Row="1">
+                            <Button Command="{Binding RunAllCommand}" Content="▶ 처음부터 실행" IsEnabled="{Binding CanEdit}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding RunFromSelectedCommand}" Content="선택부터 실행" IsEnabled="{Binding CanEdit}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding RunSingleStepCommand}" Content="한 스텝" IsEnabled="{Binding CanEdit}" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding StopSequenceCommand}" Content="■ 정지" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <TextBlock Margin="4,0,0,6" VerticalAlignment="Center" FontWeight="SemiBold" Text="{Binding ProgressText}" TextWrapping="Wrap" />
+                        </WrapPanel>
+
+                        <DataGrid
+                            Grid.Row="2"
+                            AutoGenerateColumns="False"
+                            CanUserAddRows="False"
+                            CanUserDeleteRows="False"
+                            CanUserSortColumns="False"
+                            HeadersVisibility="Column"
+                            IsReadOnly="True"
+                            ItemsSource="{Binding Steps}"
+                            SelectedItem="{Binding SelectedStep}"
+                            SelectionMode="Single">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Binding="{Binding Number}" Header="#" />
+                                <DataGridTextColumn Binding="{Binding TypeName}" Header="스텝" />
+                                <DataGridTextColumn Binding="{Binding ChannelsDisplay}" Header="채널" />
+                                <DataGridTextColumn Width="*" Binding="{Binding Summary}" Header="파라미터" />
+                                <DataGridTextColumn Binding="{Binding StateText}" Header="상태" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <WrapPanel Grid.Row="3" Margin="0,6,0,0" IsEnabled="{Binding CanEdit}">
+                            <ComboBox
+                                Width="210"
+                                Margin="0,0,6,6"
+                                DisplayMemberPath="Name"
+                                ItemsSource="{Binding StepDefinitions}"
+                                SelectedItem="{Binding NewStepDefinition}" />
+                            <Button Command="{Binding AddStepCommand}" Content="+ 스텝 추가" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding DuplicateStepCommand}" Content="복제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding RemoveStepCommand}" Content="삭제" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding MoveStepUpCommand}" Content="▲" MinWidth="40" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding MoveStepDownCommand}" Content="▼" MinWidth="40" Margin="0,0,6,6" Padding="8,4" />
+                        </WrapPanel>
+
+                        <!--  고른 스텝 편집  -->
+                        <GroupBox Grid.Row="4" Margin="0,2,0,0" Padding="8,6,8,2" Header="선택한 스텝" IsEnabled="{Binding CanEdit}">
+                            <WrapPanel DataContext="{Binding SelectedStep}">
+                                <StackPanel Width="210" Style="{StaticResource Sp13Field}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="종류" />
+                                    <ComboBox
+                                        DisplayMemberPath="Name"
+                                        ItemsSource="{Binding DataContext.Sequence.StepDefinitions, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        SelectedItem="{Binding Definition}" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource Sp13Field}" Visibility="{Binding UsesChannels, Converter={StaticResource Sp13BoolToVisibility}}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="채널 (예: 1-8, 1,3,5)" />
+                                    <TextBox Text="{Binding ChannelsText, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding Parameters}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <!--  숫자는 글 상자, 켬/끔은 체크박스  -->
+                                            <Grid>
+                                                <StackPanel MinWidth="110" Style="{StaticResource Sp13Field}" Visibility="{Binding IsNumber, Converter={StaticResource Sp13BoolToVisibility}}">
+                                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="{Binding Label}" />
+                                                    <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding RangeText}" ToolTipService.ShowOnDisabled="True" />
+                                                </StackPanel>
+                                                <CheckBox
+                                                    Margin="0,0,14,8"
+                                                    VerticalAlignment="Bottom"
+                                                    Content="{Binding Label}"
+                                                    IsChecked="{Binding IsChecked}"
+                                                    Visibility="{Binding IsFlag, Converter={StaticResource Sp13BoolToVisibility}}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button
+                                    MinWidth="84"
+                                    Margin="0,0,6,8"
+                                    Padding="8,4"
+                                    VerticalAlignment="Bottom"
+                                    Command="{Binding DataContext.Sequence.UseCurrentPositionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    Content="현재 위치로 채우기"
+                                    ToolTip="이 스텝의 X · Y 를 지금 축 위치로 바꾸고 상대 이동을 끈다. 속도와 가감속은 그대로 둔다"
+                                    Visibility="{Binding UsesStage, Converter={StaticResource Sp13BoolToVisibility}}" />
+                                <StackPanel Width="360" Style="{StaticResource Sp13Field}" Visibility="{Binding UsesText, Converter={StaticResource Sp13BoolToVisibility}}">
+                                    <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="{Binding TextLabel}" />
+                                    <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </GroupBox>
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="스크립트">
+                    <StackPanel Margin="8" IsEnabled="{Binding CanOperate}">
+                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="스프레더 스크립트 한 줄 (예: 1-8Ai10000,100,10 · 41-48Zp50000,50000 · 0Sp9000,10000)" />
+                        <TextBox Margin="0,0,0,6" Text="{Binding ScriptText, UpdateSourceTrigger=PropertyChanged}" />
+                        <WrapPanel>
+                            <Button Command="{Binding RunScriptCommand}" Content="스크립트 실행" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                            <Button Command="{Binding QueryNodesCommand}" Content="노드 조회" MinWidth="84" Margin="0,0,6,6" Padding="8,4" />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Sp13FieldLabel}" Text="버스의 노드 (주소.모델)" />
+                        <TextBox IsReadOnly="True" Text="{Binding NodesText, Mode=OneWay}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+        </Grid>
+
+        <!--  마지막 명령 결과. Z 축 정지는 동작 중에도 눌린다  -->
+        <DockPanel Grid.Row="2" Margin="0,6,0,0">
+            <Button
+                DockPanel.Dock="Right"
+                Margin="6,0,0,0"
+                Command="{Binding StopZCommand}"
+                Content="Z 축 정지"
+                IsEnabled="{Binding IsConnected}" MinWidth="84" Padding="8,4" />
+            <TextBlock VerticalAlignment="Center" Text="{Binding LastResult}" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+    </Grid>
+</UserControl>

@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Keyto SP13 다채널 헤드 드라이버와 제어 화면. ATI_BIO_MVVM 의 Pipette.Keyto 에서 옮겨 왔다.
+       원본과 비교·재동기화하기 쉽게 네임스페이스(Pipette.Keyto.*)와 파일 구성을 유지한다. 바꾼 곳은 README.md 참고. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>Pipette.Keyto</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <PackageReference Include="System.IO.Ports" Version="9.0.*" />
+  </ItemGroup>
+
+</Project>

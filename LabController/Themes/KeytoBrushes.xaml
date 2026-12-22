@@ -1,0 +1,14 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- SP13 화면이 원본 테마에서 찾던 브러시 이름을 이 앱의 WinUI3 색에 맞춘다 -->
+    <SolidColorBrush x:Key="ATIBioPrimaryBrush" Color="#0067C0"/>
+    <SolidColorBrush x:Key="ATIBioBackgroundBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ATIBioCardBrush" Color="#FFFFFF"/>
+    <SolidColorBrush x:Key="ATIBioBorderBrushBrush" Color="#D6D6D6"/>
+    <SolidColorBrush x:Key="ATIBioBorderStrongBrush" Color="#B4B4B4"/>
+    <SolidColorBrush x:Key="ATIBioTextSecondaryBrush" Color="#5D5D5D"/>
+    <SolidColorBrush x:Key="ATIBioSuccessBrush" Color="#0F7B0F"/>
+    <SolidColorBrush x:Key="ATIBioErrorBrush" Color="#C42B1C"/>
+
+</ResourceDictionary>

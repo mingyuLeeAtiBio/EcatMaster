@@ -1,0 +1,21 @@
+<Application x:Class="LabController.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- 순서 중요: 스타일/브러시 → 컨버터 → 이를 참조하는 것 -->
+                <ResourceDictionary Source="Themes/WinUI3.xaml"/>
+                <ResourceDictionary Source="Themes/Converters.xaml"/>
+                <ResourceDictionary Source="Themes/KeytoBrushes.xaml"/>
+                <ResourceDictionary Source="/Devices.Keyto;component/Resources/DataTemplates.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 테마의 TextBlock 기본색이 버튼 글자색(파란 버튼의 흰 글자, 비활성 회색)을 덮으므로 문자열 내용은 담은 컨트롤의 색을 따르게 한다 -->
+            <DataTemplate DataType="{x:Type sys:String}">
+                <TextBlock Text="{Binding}" Foreground="{Binding (TextElement.Foreground), RelativeSource={RelativeSource AncestorType=ContentPresenter}}"/>
+            </DataTemplate>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

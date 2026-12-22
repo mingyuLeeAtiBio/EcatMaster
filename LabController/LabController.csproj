@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- soemshim.dll 이 x64 이므로 프로세스도 x64 로 고정 -->
+    <PlatformTarget>x64</PlatformTarget>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\EcatMaster.Core\EcatMaster.Core.csproj" />
+    <ProjectReference Include="..\src\Devices.Keyto\Devices.Keyto.csproj" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <!-- EcatMaster GUI 와 함께 쓰는 소스. 복사하지 않고 같은 파일을 링크해 두 앱의 동작이 갈라지지 않게 한다 -->
+  <ItemGroup>
+    <Compile Include="..\EcatMaster\Infrastructure\AppPaths.cs" Link="Shared\AppPaths.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\Behaviors.cs" Link="Shared\Behaviors.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\Converters.cs" Link="Shared\Converters.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\DeviceConfigFile.cs" Link="Shared\DeviceConfigFile.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\KeepAwake.cs" Link="Shared\KeepAwake.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\UiLogger.cs" Link="Shared\UiLogger.cs" />
+    <Compile Include="..\EcatMaster\Infrastructure\UserSettings.cs" Link="Shared\UserSettings.cs" />
+    <Compile Include="..\EcatMaster\ViewModels\AxisRowViewModel.cs" Link="Shared\AxisRowViewModel.cs" />
+    <Compile Include="..\EcatMaster\ViewModels\HomingViewModel.cs" Link="Shared\HomingViewModel.cs" />
+    <Compile Include="..\EcatMaster\ViewModels\InterlockRowViewModel.cs" Link="Shared\InterlockRowViewModel.cs" />
+    <Compile Include="..\EcatMaster\ViewModels\IoModuleViewModel.cs" Link="Shared\IoModuleViewModel.cs" />
+    <Page Include="..\EcatMaster\Themes\WinUI3.xaml" Link="Themes\WinUI3.xaml" />
+    <Page Include="..\EcatMaster\Themes\Converters.xaml" Link="Themes\Converters.xaml" />
+  </ItemGroup>
+
+  <!-- native/soemshim/build-win.ps1 로 만든 Windows 용 SOEM 심을 출력 폴더에 복사 -->
+  <ItemGroup Condition="Exists('..\native\soemshim\build-win\soemshim.dll')">
+    <None Include="..\native\soemshim\build-win\soemshim.dll" CopyToOutputDirectory="PreserveNewest" Link="soemshim.dll" />
+  </ItemGroup>
+
+</Project>
